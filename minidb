@@ -4,14 +4,65 @@ set -Eeuo pipefail
 
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$PROJECT_ROOT/src/database.sh"
+source "$PROJECT_ROOT/src/table.sh"
 
-declare -r MENU_OPTIONS=(
+declare -r MAIN_MENU=(
     "List Databases"
     "Create Database"
     "Connect To Database"
     "Drop Database"
     "Exit"
 )
+
+declare -r TABLE_MENU=(
+    "List Tables"
+    "Create Table"
+    "Insert Into Table"
+    "Select From Table"
+    "Delete From Table"
+    "Drop Table"
+    "Back to Main Menu"
+)
+
+table_menu() {
+    local option
+    local table_name
+
+    PS3="Please select a table action: "
+
+    select option in "${TABLE_MENU[@]}"; do
+        case "$REPLY" in
+            1)
+                if ! print_tables; then
+                    continue
+                fi
+                ;;
+            2)
+                if ! create_table_form; then
+                    continue
+                fi
+                ;;
+            3|4|5)
+                printf 'This operation is not implemented yet.\n'
+                ;;
+            6)
+                if ! read -r -p 'Enter table name to drop: ' table_name; then
+                    printf '\n'
+                    return 0
+                fi
+                if ! drop_table "$table_name"; then
+                    continue
+                fi
+                ;;
+            7)
+                return 0
+                ;;
+            *)
+                printf 'Invalid option. Please try again.\n' >&2
+                ;;
+        esac
+    done || printf '\n'
+}
 
 main() {
     local db_name
@@ -23,7 +74,7 @@ main() {
 
     PS3="Please select an action: "
 
-    select option in "${MENU_OPTIONS[@]}"; do
+    select option in "${MAIN_MENU[@]}"; do
         case "$REPLY" in
             1)
                 print_databases
@@ -45,6 +96,7 @@ main() {
                 if ! connect_database "$db_name"; then
                     continue
                 fi
+                table_menu
                 ;;
             4)
                 if ! read -r -p 'Enter database name to drop: ' db_name; then
@@ -63,7 +115,7 @@ main() {
                 printf 'Invalid option. Please try again.\n' >&2
                 ;;
         esac
-    done
+    done || printf '\n'
 }
 
 main "$@"

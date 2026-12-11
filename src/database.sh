@@ -6,9 +6,10 @@ source "$PROJECT_ROOT/lib/utils.sh"
 
 declare -r BASE_PATH="$PROJECT_ROOT/databases"
 connect_db_name="default"
+export current_db="$BASE_PATH/$connect_db_name"
 
 initialize_storage() {
-    if ! mkdir -p -- "$BASE_PATH/default"; then
+    if ! mkdir -p -- "$BASE_PATH/default" || ! touch -- "$BASE_PATH/default/.metadata"; then
         printf 'Failed to initialize database storage at %s\n' "$BASE_PATH" >&2
         return 1
     fi
@@ -34,7 +35,7 @@ create_database() {
         return 1
     fi
 
-    if ! mkdir -- "$BASE_PATH/$db_name"; then
+    if ! mkdir -- "$BASE_PATH/$db_name" || ! touch -- "$BASE_PATH/$db_name/.metadata"; then
         printf 'Failed to create database: %s\n' "$db_name" >&2
         return 1
     fi
@@ -62,6 +63,7 @@ drop_database() {
 
     if [[ "$connect_db_name" == "$db_name" ]]; then
         connect_db_name="default"
+        current_db="$BASE_PATH/default"
         printf 'Disconnected from dropped database; connected to default.\n'
     fi
 
@@ -93,6 +95,7 @@ connect_database() {
         return 1
     else
         connect_db_name="$db_name"
+        current_db="$BASE_PATH/$db_name"
         printf 'Connected to database: %s\n' "$db_name"
     fi
 }
