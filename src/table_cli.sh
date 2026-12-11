@@ -137,6 +137,104 @@ select_table_form() {
     select_from_table "$table_name"
 }
 
+describe_table_form() {
+    local table_name
+
+    ui_print_form_header 'Describe Table' 'Show each column type and primary-key constraint.'
+    if ! ui_read_prompt 'Table name:' table_name; then
+        log_warn 'Describe cancelled.'
+        return 0
+    fi
+
+    describe_table "$table_name"
+}
+
+delete_from_table_form() {
+    local table_name primary_key key_type key_value confirmation
+    local -A column_types=()
+    local -a column_order=()
+
+    ui_print_form_header 'Delete Row' 'Delete exactly one row by its primary-key value.'
+    if ! ui_read_prompt 'Table name:' table_name; then
+        log_warn 'Delete cancelled.'
+        return 0
+    fi
+    if ! get_table_schema "$table_name" column_types column_order primary_key; then
+        return 1
+    fi
+
+    key_type="${column_types[$primary_key]}"
+    if ! ui_read_prompt "Primary key $primary_key ($key_type):" key_value; then
+        log_warn 'Delete cancelled.'
+        return 0
+    fi
+    if ! ui_read_prompt 'Confirm delete? [y/N]:' confirmation; then
+        log_warn 'Delete cancelled.'
+        return 0
+    fi
+    case "$confirmation" in
+        [Yy]|[Yy][Ee][Ss]) ;;
+        *)
+            log_info 'Delete cancelled; no rows changed.'
+            return 0
+            ;;
+    esac
+
+    delete_from_table "$table_name" "$key_value"
+}
+
+update_table_form() {
+    local table_name primary_key key_type key_value column_name schema_column column_type value
+    local -A column_types=() changes=()
+    local -a column_order=()
+
+    ui_print_form_header 'Update Row' 'Choose a row by primary key, then enter one or more column changes.'
+    if ! ui_read_prompt 'Table name:' table_name; then
+        log_warn 'Update cancelled.'
+        return 0
+    fi
+    if ! get_table_schema "$table_name" column_types column_order primary_key; then
+        return 1
+    fi
+
+    key_type="${column_types[$primary_key]}"
+    if ! ui_read_prompt "Primary key $primary_key ($key_type):" key_value; then
+        log_warn 'Update cancelled.'
+        return 0
+    fi
+
+    while true; do
+        if ! ui_read_prompt 'Column to change (empty to finish):' column_name; then
+            log_warn 'Update cancelled.'
+            return 0
+        fi
+        [[ -z "$column_name" ]] && break
+
+        schema_column=''
+        for schema_column in "${column_order[@]}"; do
+            [[ "$schema_column" == "$column_name" ]] && break
+        done
+        if [[ "$schema_column" != "$column_name" ]]; then
+            log_warn "Column not found in table: $column_name"
+            continue
+        fi
+
+        column_type="${column_types[$schema_column]}"
+        while true; do
+            if ! ui_read_prompt "New $column_name value ($column_type):" value; then
+                log_warn 'Update cancelled.'
+                return 0
+            fi
+            if validate_type "$value" "$column_type"; then
+                changes["$column_name"]="$value"
+                break
+            fi
+        done
+    done
+
+    update_table "$table_name" "$key_value" changes
+}
+
 drop_table_form() {
     local table_name
 

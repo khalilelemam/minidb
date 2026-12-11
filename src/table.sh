@@ -44,6 +44,7 @@ create_table() {
         return 2
     fi
 
+    # Arrays are passed by variable name so this operation remains callable without an interactive form.
     local -n column_types_ref="$column_types_name"
     local -n column_order_ref="$column_order_name"
 
@@ -161,9 +162,9 @@ insert_into_table() {
 
     local table_name="$1"
     local values_name="$2"
-    local types_declaration column_name value separator='' row table_path
+    local types_declaration column_name value row table_path
     local primary_key primary_key_index=-1 row_number=0 stored_row
-    local -a column_order=() stored_values=()
+    local -a column_order=() stored_values=() row_cells=()
 
     if ! _validate_table_name "$table_name" || ! _require_table_storage; then
         return 1
@@ -175,6 +176,7 @@ insert_into_table() {
         return 2
     fi
 
+    # The caller supplies an associative-array variable name; values are never parsed as shell code.
     local -A column_types=()
     local -n values_ref="$values_name"
     if ! get_table_schema "$table_name" column_types column_order primary_key; then
@@ -197,6 +199,7 @@ insert_into_table() {
             return 1
         fi
 
+        # Store the key's position in the ordered row so persisted records can be checked without parsing metadata again.
         if [[ "$column_name" == "$primary_key" ]]; then
             primary_key_index="$row_number"
             if [[ -z "$value" ]]; then
@@ -213,19 +216,17 @@ insert_into_table() {
         return 1
     fi
 
-    row=''
     for column_name in "${column_order[@]}"; do
-        value="${values_ref[$column_name]}"
-        row+="${separator}${value}"
-        separator='|'
+        row_cells+=("${values_ref[$column_name]}")
     done
+    if ! _join_row row_cells row; then
+        return 1
+    fi
 
     # Check uniqueness against persisted rows before appending the new record.
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
-        if ! _split_row "$stored_row" stored_values; then
-            return 1
-        elif ((${#stored_values[@]} != ${#column_order[@]})); then
-            log_error "Malformed row found in table: $table_name"
+        if ! _split_row "$stored_row" stored_values ||
+           ! _validate_stored_row "$table_name" stored_values column_types column_order; then
             return 1
         elif [[ "${stored_values[primary_key_index]}" == "${values_ref[$primary_key]}" ]]; then
             log_error "Duplicate primary-key value for column: $primary_key"
@@ -243,7 +244,7 @@ insert_into_table() {
 
 select_from_table() {
     local table_name="${1-}"
-    local stored_row column_index
+    local stored_row
     local -a column_order=() row_cells=() rows=()
     local -A column_types=()
     local primary_key
@@ -257,20 +258,12 @@ select_from_table() {
         return 1
     fi
 
+    # A physical line is one encoded row; expand it into cells before calling the table formatter.
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
-        if ! _split_row "$stored_row" row_cells; then
-            return 1
-        elif ((${#row_cells[@]} != ${#column_order[@]})); then
-            log_error "Malformed row found in table: $table_name"
+        if ! _split_row "$stored_row" row_cells ||
+           ! _validate_stored_row "$table_name" row_cells column_types column_order; then
             return 1
         fi
-        for ((column_index = 0; column_index < ${#column_order[@]}; column_index++)); do
-            if ! validate_type "${row_cells[column_index]}" \
-                "${column_types[${column_order[column_index]}]}"; then
-                log_error "Invalid stored value in table: $table_name"
-                return 1
-            fi
-        done
         rows+=("${row_cells[@]}")
     done < "$current_db/$table_name"
 
@@ -280,6 +273,249 @@ select_from_table() {
     fi
 
     print_table column_order rows
+}
+
+describe_table() {
+    local table_name="${1-}"
+    local column_name key_label
+    local -a column_order=() rows=()
+    local -A column_types=()
+    local primary_key
+    local -a headers=("Column" "Type" "Constraint")
+
+    if ! get_table_schema "$table_name" column_types column_order primary_key; then
+        return 1
+    fi
+
+    for column_name in "${column_order[@]}"; do
+        key_label='-'
+        [[ "$column_name" == "$primary_key" ]] && key_label='PRIMARY KEY'
+        rows+=("$column_name" "${column_types[$column_name]}" "$key_label")
+    done
+
+    log_info "Schema for table: $table_name"
+    print_table headers rows
+}
+
+delete_from_table() {
+    if (($# != 2)); then
+        log_error 'Usage: delete_from_table TABLE_NAME PRIMARY_KEY_VALUE'
+        return 2
+    fi
+
+    local table_name="$1"
+    local key_value="$2"
+    local primary_key column_name key_type primary_key_index=-1 column_index
+    local table_path temp_file stored_row row_key match_count=0
+    local -a column_order=() row_cells=()
+    local -A column_types=()
+
+    if ! get_table_schema "$table_name" column_types column_order primary_key; then
+        return 1
+    fi
+
+    for ((column_index = 0; column_index < ${#column_order[@]}; column_index++)); do
+        column_name="${column_order[column_index]}"
+        if [[ "$column_name" == "$primary_key" ]]; then
+            primary_key_index="$column_index"
+            key_type="${column_types[$column_name]}"
+            break
+        fi
+    done
+    if ((primary_key_index < 0)); then
+        log_error "Primary key is missing from schema for table: $table_name"
+        return 1
+    fi
+
+    if [[ -z "$key_value" ]] || ! validate_type "$key_value" "$key_type"; then
+        log_error 'A valid, non-empty primary-key value is required'
+        return 1
+    fi
+
+    table_path="$current_db/$table_name"
+    if [[ ! -f "$table_path" ]]; then
+        log_error "Table data file is missing: $table_name"
+        return 1
+    fi
+    if ! temp_file=$(mktemp "$current_db/.delete.XXXXXX"); then
+        log_error "Failed to prepare deletion for table: $table_name"
+        return 1
+    fi
+
+    # Write retained records elsewhere first so a validation or write error leaves the original table intact.
+    while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
+        if ! _split_row "$stored_row" row_cells ||
+           ! _validate_stored_row "$table_name" row_cells column_types column_order; then
+            rm -f -- "$temp_file"
+            return 1
+        fi
+
+        row_key="${row_cells[primary_key_index]}"
+        if [[ "$row_key" == "$key_value" ]]; then
+            ((match_count += 1))
+            if ((match_count > 1)); then
+                rm -f -- "$temp_file"
+                log_error "Duplicate primary keys found in table: $table_name"
+                return 1
+            fi
+            continue
+        fi
+
+        if ! _join_row row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
+            rm -f -- "$temp_file"
+            log_error "Failed to prepare deletion for table: $table_name"
+            return 1
+        fi
+    done < "$table_path"
+
+    if ((match_count == 0)); then
+        rm -f -- "$temp_file"
+        log_warn "No row found with that primary key in table: $table_name"
+        return 1
+    fi
+
+    # Replace the table only after every retained row has been validated and written.
+    if ! mv -f -- "$temp_file" "$table_path"; then
+        rm -f -- "$temp_file"
+        log_error "Failed to save deletion for table: $table_name"
+        return 1
+    fi
+
+    log_success "Deleted one row from table: $table_name"
+}
+
+update_table() {
+    if (($# != 3)); then
+        log_error 'Usage: update_table TABLE_NAME PRIMARY_KEY_VALUE CHANGES_ASSOCIATIVE_ARRAY'
+        return 2
+    fi
+
+    local table_name="$1"
+    local key_value="$2"
+    local changes_name="$3"
+    local changes_declaration primary_key column_name key_type primary_key_index=-1 column_index
+    local table_path temp_file stored_row row_key updated_key seen_key match_count=0
+    local -a column_order=() row_cells=() seen_keys=()
+    local -A column_types=()
+
+    if ! get_table_schema "$table_name" column_types column_order primary_key; then
+        return 1
+    fi
+
+    if [[ ! "$changes_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] ||
+       ! changes_declaration=$(declare -p "$changes_name" 2>/dev/null) ||
+       [[ "$changes_declaration" != 'declare -A '* ]]; then
+        log_error 'Updates must be passed as an associative array variable name'
+        return 2
+    fi
+    local -n changes_ref="$changes_name"
+    if ((${#changes_ref[@]} == 0)); then
+        log_error 'At least one column value must be provided for update'
+        return 1
+    fi
+
+    for ((column_index = 0; column_index < ${#column_order[@]}; column_index++)); do
+        column_name="${column_order[column_index]}"
+        if [[ "$column_name" == "$primary_key" ]]; then
+            primary_key_index="$column_index"
+            key_type="${column_types[$column_name]}"
+            break
+        fi
+    done
+    if ((primary_key_index < 0)); then
+        log_error "Primary key is missing from schema for table: $table_name"
+        return 1
+    fi
+
+    if [[ -z "$key_value" ]] || ! validate_type "$key_value" "$key_type"; then
+        log_error 'A valid, non-empty primary-key value is required'
+        return 1
+    fi
+
+    # Validate every requested change before creating a replacement file.
+    for column_name in "${!changes_ref[@]}"; do
+        if ! _validate_column_name "$column_name"; then
+            return 1
+        elif [[ ! -v "column_types[$column_name]" ]]; then
+            log_error "Column not found in table: $column_name"
+            return 1
+        elif ! validate_type "${changes_ref[$column_name]}" "${column_types[$column_name]}"; then
+            return 1
+        fi
+    done
+
+    table_path="$current_db/$table_name"
+    if [[ ! -f "$table_path" ]]; then
+        log_error "Table data file is missing: $table_name"
+        return 1
+    fi
+    if ! temp_file=$(mktemp "$current_db/.update.XXXXXX"); then
+        log_error "Failed to prepare update for table: $table_name"
+        return 1
+    fi
+
+    while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
+        if ! _split_row "$stored_row" row_cells ||
+           ! _validate_stored_row "$table_name" row_cells column_types column_order; then
+            rm -f -- "$temp_file"
+            return 1
+        fi
+
+        row_key="${row_cells[primary_key_index]}"
+        if [[ "$row_key" == "$key_value" ]]; then
+            ((match_count += 1))
+            if ((match_count > 1)); then
+                rm -f -- "$temp_file"
+                log_error "Duplicate primary keys found in table: $table_name"
+                return 1
+            fi
+            for column_name in "${!changes_ref[@]}"; do
+                for ((column_index = 0; column_index < ${#column_order[@]}; column_index++)); do
+                    if [[ "${column_order[column_index]}" == "$column_name" ]]; then
+                        row_cells[column_index]="${changes_ref[$column_name]}"
+                        break
+                    fi
+                done
+            done
+        fi
+
+        updated_key="${row_cells[primary_key_index]}"
+        if [[ -z "$updated_key" ]]; then
+            rm -f -- "$temp_file"
+            log_error 'Primary-key values cannot be empty'
+            return 1
+        fi
+        # A list preserves exact string-key comparison without treating user values as array subscripts.
+        for seen_key in "${seen_keys[@]}"; do
+            if [[ "$seen_key" == "$updated_key" ]]; then
+                rm -f -- "$temp_file"
+                log_error "Duplicate primary-key value for column: $primary_key"
+                return 1
+            fi
+        done
+        seen_keys+=("$updated_key")
+
+        if ! _join_row row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
+            rm -f -- "$temp_file"
+            log_error "Failed to prepare update for table: $table_name"
+            return 1
+        fi
+    done < "$table_path"
+
+    if ((match_count == 0)); then
+        rm -f -- "$temp_file"
+        log_warn "No row found with that primary key in table: $table_name"
+        return 1
+    fi
+
+    # Swapping a fully validated replacement avoids leaving a partially rewritten table.
+    if ! mv -f -- "$temp_file" "$table_path"; then
+        rm -f -- "$temp_file"
+        log_error "Failed to save update for table: $table_name"
+        return 1
+    fi
+
+    log_success "Updated one row in table: $table_name"
 }
 
 drop_table() {
@@ -477,6 +713,7 @@ get_table_schema() {
         return 2
     fi
 
+    # Output arrays are populated by nameref, preserving the structured schema for non-CLI callers.
     local -n types_ref="$types_name"
     local -n order_ref="$order_name"
     local -n primary_key_ref="$primary_key_name"
@@ -549,4 +786,77 @@ _split_row() {
         remaining="${remaining#*|}"
     done
     cells_ref+=("$remaining")
+}
+
+
+_validate_stored_row() {
+    if (($# != 4)); then
+        log_error 'Usage: _validate_stored_row TABLE_NAME CELLS_ARRAY TYPES_ARRAY ORDER_ARRAY'
+        return 2
+    fi
+
+    local table_name="$1"
+    local cells_name="$2"
+    local types_name="$3"
+    local order_name="$4"
+    local cells_declaration types_declaration order_declaration column_index column_name
+
+    if ! cells_declaration=$(declare -p "$cells_name" 2>/dev/null) ||
+       [[ "$cells_declaration" != 'declare -a '* ]] ||
+       ! types_declaration=$(declare -p "$types_name" 2>/dev/null) ||
+       [[ "$types_declaration" != 'declare -A '* ]] ||
+       ! order_declaration=$(declare -p "$order_name" 2>/dev/null) ||
+       [[ "$order_declaration" != 'declare -a '* ]]; then
+        log_error 'Stored-row validation requires an indexed cells array, associative types map, and indexed column order'
+        return 2
+    fi
+
+    local -n cells_ref="$cells_name"
+    local -n types_ref="$types_name"
+    local -n order_ref="$order_name"
+
+    if ((${#cells_ref[@]} != ${#order_ref[@]})); then
+        log_error "Malformed row found in table: $table_name"
+        return 1
+    fi
+    # Validate persisted data before any operation displays or rewrites it.
+    for ((column_index = 0; column_index < ${#order_ref[@]}; column_index++)); do
+        column_name="${order_ref[column_index]}"
+        if ! validate_type "${cells_ref[column_index]}" "${types_ref[$column_name]}"; then
+            log_error "Invalid stored value in table: $table_name"
+            return 1
+        fi
+    done
+}
+
+_join_row() {
+    if (($# != 2)); then
+        log_error 'Usage: _join_row CELLS_ARRAY OUTPUT_VARIABLE'
+        return 2
+    fi
+
+    local cells_name="$1"
+    local output_name="$2"
+    local cells_declaration value separator='' serialized_row=''
+
+    if [[ ! "$output_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] ||
+       ! cells_declaration=$(declare -p "$cells_name" 2>/dev/null) ||
+       [[ "$cells_declaration" != 'declare -a '* ]]; then
+        log_error 'Row serialization requires an indexed cells array and valid output variable name'
+        return 2
+    fi
+
+    local -n cells_ref="$cells_name"
+    local -n output_ref="$output_name"
+    for value in "${cells_ref[@]}"; do
+        # The file format has no escaping, so these characters cannot be stored unambiguously.
+        if [[ "$value" == *'|'* || "$value" == *$'\t'* ||
+              "$value" == *$'\r'* || "$value" == *$'\n'* ]]; then
+            log_error 'A row value contains a reserved delimiter or line break'
+            return 1
+        fi
+        serialized_row+="${separator}${value}"
+        separator='|'
+    done
+    output_ref="$serialized_row"
 }

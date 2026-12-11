@@ -18,10 +18,12 @@ declare -r MAIN_MENU=(
 
 declare -r TABLE_MENU=(
     "List Tables"
+    "Describe Table"
     "Create Table"
     "Insert Into Table"
     "Select From Table"
     "Delete From Table"
+    "Update Table"
     "Drop Table"
     "Back to Main Menu"
 )
@@ -35,12 +37,14 @@ table_menu() {
 
         case "$choice" in
             1) print_tables ;;
-            2) create_table_form ;;
-            3) insert_into_table_form ;;
-            4) select_table_form ;;
-            5) log_info 'Delete from table is not implemented yet.' ;;
-            6) drop_table_form ;;
-            7) return 0 ;;
+            2) describe_table_form ;;
+            3) create_table_form ;;
+            4) insert_into_table_form ;;
+            5) select_table_form ;;
+            6) delete_from_table_form ;;
+            7) update_table_form ;;
+            8) drop_table_form ;;
+            9) return 0 ;;
             *) log_warn "Invalid table-menu option: $choice" ;;
         esac
     done

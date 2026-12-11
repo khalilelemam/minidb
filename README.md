@@ -1,6 +1,6 @@
 # MiniDB
 
-A file-backed database management system implemented in Bash for an ITI project.
+A file-backed database management system implemented in Bash for an ITI Bash Course.
 
 ## Requirements
 
@@ -13,8 +13,9 @@ bash minidb
 ```
 
 Database directories are stored in `databases/` beside the application script.
-After connecting to a database, the table menu supports creating, listing, and
-dropping tables, plus inserting one or more rows and selecting stored rows.
+After connecting to a database, the table menu supports creating, listing,
+describing, and dropping tables, plus inserting one or more rows, selecting
+stored rows, deleting a row by primary key, and updating columns by primary key.
 
 ## Tests
 
