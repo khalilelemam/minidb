@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$PROJECT_ROOT/src/database.sh"
+
+declare -r MENU_OPTIONS=(
+    "List Databases"
+    "Create Database"
+    "Connect To Database"
+    "Drop Database"
+    "Exit"
+)
+
+main() {
+    local db_name
+
+    initialize_storage
+
+    printf 'Welcome to MiniDB!\n'
+    printf 'Current connected database: %s\n\n' "$connect_db_name"
+
+    PS3="Please select an action: "
+
+    select option in "${MENU_OPTIONS[@]}"; do
+        case "$REPLY" in
+            1)
+                print_databases
+                ;;
+            2)
+                if ! read -r -p 'Enter database name: ' db_name; then
+                    printf '\n'
+                    break
+                fi
+                if ! create_database "$db_name"; then
+                    continue
+                fi
+                ;;
+            3)
+                if ! read -r -p 'Enter database name to connect: ' db_name; then
+                    printf '\n'
+                    break
+                fi
+                if ! connect_database "$db_name"; then
+                    continue
+                fi
+                ;;
+            4)
+                if ! read -r -p 'Enter database name to drop: ' db_name; then
+                    printf '\n'
+                    break
+                fi
+                if ! drop_database "$db_name"; then
+                    continue
+                fi
+                ;;
+            5)
+                printf 'Exiting...\n'
+                break
+                ;;
+            *)
+                printf 'Invalid option. Please try again.\n' >&2
+                ;;
+        esac
+    done
+}
+
+main "$@"
