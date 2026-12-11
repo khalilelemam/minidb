@@ -13,6 +13,14 @@ bash minidb
 ```
 
 Database directories are stored in `databases/` beside the application script.
+After connecting to a database, the table menu supports creating, listing, and
+dropping tables, plus inserting one or more rows and selecting stored rows.
+
+## Tests
+
+```bash
+bash tests/test_table_operations.sh
+```
 
 ## Terminal output
 
