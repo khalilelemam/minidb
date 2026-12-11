@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$PROJECT_ROOT/lib/logging.sh"
+source "$PROJECT_ROOT/lib/ui.sh"
 source "$PROJECT_ROOT/src/database.sh"
 source "$PROJECT_ROOT/src/table.sh"
 
@@ -25,13 +27,17 @@ declare -r TABLE_MENU=(
 )
 
 table_menu() {
-    local option
+    local choice
     local table_name
 
-    PS3="Please select a table action: "
+    while true; do
+        ui_print_menu 'Table Menu' "${TABLE_MENU[@]}"
+        if ! read -r -p 'Select a table action: ' choice; then
+            printf '\n'
+            return 0
+        fi
 
-    select option in "${TABLE_MENU[@]}"; do
-        case "$REPLY" in
+        case "$choice" in
             1)
                 if ! print_tables; then
                     continue
@@ -43,7 +49,7 @@ table_menu() {
                 fi
                 ;;
             3|4|5)
-                printf 'This operation is not implemented yet.\n'
+                log_info 'This operation is not implemented yet.'
                 ;;
             6)
                 if ! read -r -p 'Enter table name to drop: ' table_name; then
@@ -58,24 +64,29 @@ table_menu() {
                 return 0
                 ;;
             *)
-                printf 'Invalid option. Please try again.\n' >&2
+                log_warn "Invalid table-menu option: $choice"
                 ;;
         esac
-    done || printf '\n'
+    done
 }
 
 main() {
+    local choice
     local db_name
 
     initialize_storage
 
-    printf 'Welcome to MiniDB!\n'
-    printf 'Current connected database: %s\n\n' "$connect_db_name"
+    ui_print_banner
+    log_info "Connected database: $connect_db_name"
 
-    PS3="Please select an action: "
+    while true; do
+        ui_print_menu "Main Menu" "${MAIN_MENU[@]}"
+        if ! read -r -p 'Select an action: ' choice; then
+            printf '\n'
+            return 0
+        fi
 
-    select option in "${MAIN_MENU[@]}"; do
-        case "$REPLY" in
+        case "$choice" in
             1)
                 print_databases
                 ;;
@@ -108,14 +119,14 @@ main() {
                 fi
                 ;;
             5)
-                printf 'Exiting...\n'
-                break
+                log_info 'Exiting MiniDB.'
+                return 0
                 ;;
             *)
-                printf 'Invalid option. Please try again.\n' >&2
+                log_warn "Invalid main-menu option: $choice"
                 ;;
         esac
-    done || printf '\n'
+    done
 }
 
 main "$@"

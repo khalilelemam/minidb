@@ -13,3 +13,9 @@ bash minidb
 ```
 
 Database directories are stored in `databases/` beside the application script.
+
+## Terminal output
+
+Status messages and menus use color when connected to a capable terminal. Set
+`NO_COLOR=1` to disable ANSI colors, or set `MINIDB_LOG_LEVEL=debug` to enable
+debug messages.

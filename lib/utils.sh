@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/logging.sh"
+
 print_table() {
     if (($# != 2)); then
-        printf 'Usage: print_table HEADERS ROWS\n' >&2
+        log_error 'Usage: print_table HEADERS ROWS'
         return 2
     fi
 
@@ -16,12 +18,12 @@ print_table() {
     local value_count=${#rows[@]}
 
     if ((header_count == 0)); then
-        printf 'print_table: no headers provided\n' >&2
+        log_error 'print_table: no headers provided'
         return 2
     fi
 
     if ((value_count % header_count != 0)); then
-        printf 'print_table: incomplete row data\n' >&2
+        log_error 'print_table: incomplete row data'
         return 2
     fi
 
@@ -51,7 +53,11 @@ print_table() {
     # Print top border and headers.
     printf '%s\n' "$border"
     for ((i = 0; i < header_count; i++)); do
-        printf '| %-*s ' "${widths[i]}" "${headers[i]}"
+        if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
+            printf '| \033[1;36m%-*s\033[0m ' "${widths[i]}" "${headers[i]}"
+        else
+            printf '| %-*s ' "${widths[i]}" "${headers[i]}"
+        fi
     done
     printf '|\n%s\n' "$border"
 
