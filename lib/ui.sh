@@ -1,21 +1,34 @@
 #!/usr/bin/env bash
 
-ui_print_banner() {
-    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-        printf '\033[1;36m'
-    fi
+[[ -n "${_MINIDB_LIB_UI_SH:-}" ]] && return 0
+readonly _MINIDB_LIB_UI_SH=1
 
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/logging.sh"
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/validation.sh"
+
+_ui_repeat_char() {
+    local _urc_count="$1"
+    local _urc_char="$2"
+    local _urc_out_var="$3"
+    local _urc_blank
+    local -n _ui_rc_ref="$_urc_out_var"
+
+    printf -v _urc_blank '%*s' "$_urc_count" ''
+    _ui_rc_ref="${_urc_blank// /$_urc_char}"
+}
+
+ui_print_banner() {
+    local use_color=0
+    term_supports_color 1 && use_color=1
+
+    ((use_color)) && printf '\033[1;36m'
     printf '%s\n' \
         '  __  __ _       _ ____  ____' \
         ' |  \/  (_)_ __ (_)  _ \| __ )' \
         ' | |\/| | |  _ \| | | | |  _ \' \
         ' | |  | | | | | | | |_| | |_) |' \
         ' |_|  |_|_|_| |_|_|____/|____/'
-
-    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-        printf '\033[0m'
-    fi
-
+    ((use_color)) && printf '\033[0m'
     printf '\n'
 }
 
@@ -26,59 +39,39 @@ ui_print_menu() {
     fi
 
     local title="$1"
-    local option_index option_width
-    local content_width="${#1}"
-    local border_inner border
-    local color_enabled=0
     local -a options=("${@:2}")
+    local option_index option_width
+    local content_width=${#title}
+    local border_inner border
+    local c_border='' c_title='' c_num='' c_reset=''
 
     for ((option_index = 0; option_index < ${#options[@]}; option_index++)); do
         option_width=$((${#options[option_index]} + 4))
-        if ((option_width > content_width)); then
-            content_width=$option_width
-        fi
+        ((option_width > content_width)) && content_width=$option_width
     done
-    if ((content_width < 28)); then
-        content_width=28
+    ((content_width < 28)) && content_width=28
+
+    _ui_repeat_char "$((content_width + 2))" '-' border_inner
+    border="+${border_inner}+"
+
+    if term_supports_color 1; then
+        c_border=$'\033[1;34m'
+        c_title=$'\033[1;36m'
+        c_num=$'\033[1;33m'
+        c_reset=$'\033[0m'
     fi
 
-    printf -v border_inner '%*s' "$((content_width + 2))" ''
-    border="+${border_inner// /-}+"
-
-    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-        color_enabled=1
-    fi
-
-    printf '\n'
-    if ((color_enabled)); then
-        printf '\033[1;34m%s\033[0m\n' "$border"
-        printf '| \033[1;36m%-*s\033[0m |\n' "$content_width" "$title"
-    else
-        printf '%s\n' "$border"
-        printf '| %-*s |\n' "$content_width" "$title"
-    fi
-    if ((color_enabled)); then
-        printf '\033[1;34m%s\033[0m\n' "$border"
-    else
-        printf '%s\n' "$border"
-    fi
+    printf '\n%s%s%s\n' "$c_border" "$border" "$c_reset"
+    printf '| %s%-*s%s |\n' "$c_title" "$content_width" "$title" "$c_reset"
+    printf '%s%s%s\n' "$c_border" "$border" "$c_reset"
 
     for ((option_index = 0; option_index < ${#options[@]}; option_index++)); do
-        if ((color_enabled)); then
-            printf '| \033[1;33m%2d\033[0m) %-*s |\n' \
-                "$((option_index + 1))" "$((content_width - 4))" "${options[option_index]}"
-        else
-            printf '| %2d) %-*s |\n' \
-                "$((option_index + 1))" "$((content_width - 4))" "${options[option_index]}"
-        fi
+        printf '| %s%2d%s) %-*s |\n' \
+            "$c_num" "$((option_index + 1))" "$c_reset" \
+            "$((content_width - 4))" "${options[option_index]}"
     done
 
-    if ((color_enabled)); then
-        printf '\033[1;34m%s\033[0m\n' "$border"
-    else
-        printf '%s\n' "$border"
-    fi
-    printf '\n'
+    printf '%s%s%s\n\n' "$c_border" "$border" "$c_reset"
 }
 
 ui_print_form_header() {
@@ -91,33 +84,27 @@ ui_print_form_header() {
     local description="${2-}"
     local width=${#title}
     local description_width=${#description}
-    local border_inner border color_enabled=0
+    local border_inner border
+    local c_border='' c_title='' c_dim='' c_reset=''
 
     ((description_width > width)) && width=$description_width
     ((width < 32)) && width=32
-    printf -v border_inner '%*s' "$((width + 2))" ''
-    border="+${border_inner// /-}+"
+    _ui_repeat_char "$((width + 2))" '-' border_inner
+    border="+${border_inner}+"
 
-    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-        color_enabled=1
+    if term_supports_color 1; then
+        c_border=$'\033[1;34m'
+        c_title=$'\033[1;36m'
+        c_dim=$'\033[2m'
+        c_reset=$'\033[0m'
     fi
 
-    printf '\n'
-    if ((color_enabled)); then
-        printf '\033[1;34m%s\033[0m\n' "$border"
-        printf '| \033[1;36m%-*s\033[0m |\n' "$width" "$title"
-        if [[ -n "$description" ]]; then
-            printf '| \033[2m%-*s\033[0m |\n' "$width" "$description"
-        fi
-        printf '\033[1;34m%s\033[0m\n' "$border"
-    else
-        printf '%s\n| %-*s |\n' "$border" "$width" "$title"
-        if [[ -n "$description" ]]; then
-            printf '| %-*s |\n' "$width" "$description"
-        fi
-        printf '%s\n' "$border"
+    printf '\n%s%s%s\n' "$c_border" "$border" "$c_reset"
+    printf '| %s%-*s%s |\n' "$c_title" "$width" "$title" "$c_reset"
+    if [[ -n "$description" ]]; then
+        printf '| %s%-*s%s |\n' "$c_dim" "$width" "$description" "$c_reset"
     fi
-    printf '\n'
+    printf '%s%s%s\n\n' "$c_border" "$border" "$c_reset"
 }
 
 ui_read_prompt() {
@@ -126,25 +113,132 @@ ui_read_prompt() {
         return 2
     fi
 
-    local prompt="$1"
-    local output_name="$2"
-    local formatted_prompt reply
+    local _urp_prompt="$1"
+    local _urp_output_name="$2"
+    local _urp_formatted _urp_reply
 
-    if [[ ! "$output_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
-        printf 'Prompt output must be a valid Bash variable name\n' >&2
-        return 2
-    fi
+    validate_var_name "$_urp_output_name" "Prompt output" || return 2
 
-    local -n output_ref="$output_name"
-    if [[ -t 0 && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
-        printf -v formatted_prompt '\033[1;36m%s\033[0m ' "$prompt"
+    local -n _ui_output_ref="$_urp_output_name"
+    if term_supports_color 0; then
+        printf -v _urp_formatted '\033[1;36m%s\033[0m ' "$_urp_prompt"
     else
-        formatted_prompt="$prompt "
+        _urp_formatted="$_urp_prompt "
     fi
 
-    if ! IFS= read -r -p "$formatted_prompt" reply; then
+    if ! IFS= read -r -p "$_urp_formatted" _urp_reply; then
         printf '\n'
         return 1
     fi
-    output_ref="$reply"
+    _ui_output_ref="$_urp_reply"
+}
+
+# Prompt until the user enters yes/no (defaults to no on empty input).
+# Returns 0 for yes, 1 for no, 2 on EOF/cancelled input.
+ui_confirm() {
+    if (($# < 1 || $# > 2)); then
+        printf 'Usage: ui_confirm PROMPT [STRICT_LOOP]\n' >&2
+        return 2
+    fi
+
+    local prompt="$1"
+    local strict_loop="${2:-0}"
+    local answer
+
+    while true; do
+        if ! ui_read_prompt "$prompt" answer; then
+            return 2
+        fi
+        case "$answer" in
+            [Yy]|[Yy][Ee][Ss])
+                return 0
+                ;;
+            ''|[Nn]|[Nn][Oo])
+                return 1
+                ;;
+            *)
+                if ((strict_loop)); then
+                    log_warn 'Please answer yes or no.'
+                else
+                    return 1
+                fi
+                ;;
+        esac
+    done
+}
+
+print_table() {
+    if (($# != 2)); then
+        log_error 'Usage: print_table HEADERS ROWS'
+        return 2
+    fi
+
+    assert_indexed_array "$1" 'print_table: headers must be an indexed array' || return 2
+    assert_indexed_array "$2" 'print_table: rows must be an indexed array' || return 2
+
+    local -n __pt_headers_ref=$1
+    local -n __pt_rows_ref=$2
+
+    local -a _pt_headers=("${__pt_headers_ref[@]}")
+    local -a _pt_rows=("${__pt_rows_ref[@]}")
+
+    local header_count=${#_pt_headers[@]}
+    local value_count=${#_pt_rows[@]}
+
+    if ((header_count == 0)); then
+        log_error 'print_table: no headers provided'
+        return 2
+    fi
+
+    if ((value_count % header_count != 0)); then
+        log_error 'print_table: incomplete row data'
+        return 2
+    fi
+
+    local row_count=$((value_count / header_count))
+    local -a widths=()
+    local i j index width border segment
+    local c_hdr='' c_reset=''
+
+    for ((i = 0; i < header_count; i++)); do
+        widths[i]=${#_pt_headers[i]}
+    done
+
+    for ((i = 0; i < value_count; i++)); do
+        j=$((i % header_count))
+        width=${#_pt_rows[i]}
+        ((width > widths[j])) && widths[j]=$width
+    done
+
+    border='+'
+    for ((i = 0; i < header_count; i++)); do
+        _ui_repeat_char "$((widths[i] + 2))" '-' segment
+        border+="${segment}+"
+    done
+
+    if term_supports_color 1; then
+        c_hdr=$'\033[1;36m'
+        c_reset=$'\033[0m'
+    fi
+
+    printf '%s\n' "$border"
+    for ((i = 0; i < header_count; i++)); do
+        printf '| %s%-*s%s ' "$c_hdr" "${widths[i]}" "${_pt_headers[i]}" "$c_reset"
+    done
+    printf '|\n%s\n' "$border"
+
+    for ((i = 0; i < value_count; i += header_count)); do
+        for ((j = 0; j < header_count; j++)); do
+            index=$((i + j))
+            printf '| %-*s ' "${widths[j]}" "${_pt_rows[index]}"
+        done
+        printf '|\n'
+    done
+
+    printf '%s\n' "$border"
+    if ((row_count == 1)); then
+        printf '(1 row)\n'
+    else
+        printf '(%d rows)\n' "$row_count"
+    fi
 }

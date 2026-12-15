@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 
+[[ -n "${_MINIDB_LIB_LOGGING_SH:-}" ]] && return 0
+readonly _MINIDB_LIB_LOGGING_SH=1
+
+term_supports_color() {
+    local fd="${1:-1}"
+    [[ -t "$fd" && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]
+}
+
 _log_write() {
     local level="$1"
     local color="$2"
@@ -9,7 +17,7 @@ _log_write() {
 
     [[ "$stream" == "stderr" ]] && fd=2
 
-    if [[ -t "$fd" && -z "${NO_COLOR:-}" && "${TERM:-}" != "dumb" ]]; then
+    if term_supports_color "$fd"; then
         printf '\033[1;%sm[%s] %s\033[0m\n' "$color" "$level" "$message" >&"$fd"
     else
         printf '[%s] %s\n' "$level" "$message" >&"$fd"
