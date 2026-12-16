@@ -61,15 +61,17 @@ drop_database app_db
     fail 'dropping connected database did not fall back to default'
 
 cli_output="$(
-    printf '2\ncli_db\n1\n3\ncli_db\n9\n4\ncli_db\n5\n' |
+    printf '2\ncli_db\n1\n3\ncli_db\n9\n4\ncli_db\nn\n4\ncli_db\ny\n5\n' |
         NO_COLOR=1 bash "$TEST_ROOT/project/minidb" 2>&1
 )"
 [[ "$cli_output" == *'[SUCCESS] Database created: cli_db'* ]] ||
     fail 'CLI did not create database'
 [[ "$cli_output" == *'[SUCCESS] Connected to database: cli_db'* ]] ||
     fail 'CLI did not connect to database'
+[[ "$cli_output" == *'Database drop cancelled; no databases changed.'* ]] ||
+    fail 'CLI did not respect declined drop confirmation'
 [[ "$cli_output" == *'[SUCCESS] Database dropped: cli_db'* ]] ||
-    fail 'CLI did not drop database'
+    fail 'CLI did not drop database after confirmation'
 [[ ! -e "$TEST_ROOT/project/databases/cli_db" ]] ||
     fail 'CLI drop left database directory behind'
 

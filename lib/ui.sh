@@ -167,6 +167,17 @@ ui_confirm() {
     done
 }
 
+_ui_sanitize_cell() {
+    local _usc_val="$1"
+    local _usc_out_var="$2"
+    local -n _usc_out_ref="$_usc_out_var"
+
+    _usc_val="${_usc_val//$'\n'/\\n}"
+    _usc_val="${_usc_val//$'\r'/\\r}"
+    _usc_val="${_usc_val//$'\t'/\\t}"
+    _usc_out_ref="$_usc_val"
+}
+
 print_table() {
     if (($# != 2)); then
         log_error 'Usage: print_table HEADERS ROWS'
@@ -180,7 +191,13 @@ print_table() {
     local -n __pt_rows_ref=$2
 
     local -a _pt_headers=("${__pt_headers_ref[@]}")
-    local -a _pt_rows=("${__pt_rows_ref[@]}")
+    local -a _pt_rows=()
+    local _pt_raw_cell _pt_clean_cell
+
+    for _pt_raw_cell in "${__pt_rows_ref[@]}"; do
+        _ui_sanitize_cell "$_pt_raw_cell" _pt_clean_cell
+        _pt_rows+=("$_pt_clean_cell")
+    done
 
     local header_count=${#_pt_headers[@]}
     local value_count=${#_pt_rows[@]}
