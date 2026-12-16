@@ -167,6 +167,71 @@ ui_confirm() {
     done
 }
 
+# Render a value using the escape syntax shown in tables and accepted by prompts.
+# Returns 0 on success and 2 for a usage error.
+ui_escape_for_display() {
+    if (($# != 2)); then
+        log_error 'Usage: ui_escape_for_display VALUE OUTPUT_VARIABLE'
+        return 2
+    fi
+
+    local _uefd_val="$1"
+    local _uefd_out_name="$2"
+
+    validate_var_name "$_uefd_out_name" 'Display value output' || return 2
+    local -n _uefd_out_ref="$_uefd_out_name"
+
+    # Escape backslashes first so display output is unambiguous: a real newline
+    # renders as \n, while a literal backslash followed by n renders as \\n.
+    _uefd_val="${_uefd_val//\\/\\\\}"
+    _uefd_val="${_uefd_val//$'\n'/\\n}"
+    _uefd_val="${_uefd_val//$'\r'/\\r}"
+    _uefd_val="${_uefd_val//$'\t'/\\t}"
+    _uefd_out_ref="$_uefd_val"
+}
+
+# Decode the escape syntax accepted by interactive value prompts. Unknown
+# escapes are preserved literally, so ordinary paths such as C:\Users keep working.
+ui_decode_escapes() {
+    if (($# != 2)); then
+        log_error 'Usage: ui_decode_escapes VALUE OUTPUT_VARIABLE'
+        return 2
+    fi
+
+    local _ude_val="$1"
+    local _ude_out_name="$2"
+    local _ude_out='' _ude_rest _ude_chunk _ude_ch
+
+    validate_var_name "$_ude_out_name" 'Decoded value output' || return 2
+    local -n _ude_out_ref="$_ude_out_name"
+
+    _ude_rest="$_ude_val"
+    while [[ -n "$_ude_rest" ]]; do
+        _ude_chunk="${_ude_rest%%\\*}"
+        _ude_out+="$_ude_chunk"
+        _ude_rest="${_ude_rest#"$_ude_chunk"}"
+        [[ -z "$_ude_rest" ]] && break
+
+        if ((${#_ude_rest} < 2)); then
+            log_error 'Dangling backslash in input'
+            return 1
+        fi
+
+        _ude_ch="${_ude_rest:1:1}"
+        _ude_rest="${_ude_rest:2}"
+        case "$_ude_ch" in
+            '\') _ude_out+='\' ;;
+            n)   _ude_out+=$'\n' ;;
+            r)   _ude_out+=$'\r' ;;
+            t)   _ude_out+=$'\t' ;;
+            '|') _ude_out+='|' ;;
+            *)   _ude_out+="\\$_ude_ch" ;;
+        esac
+    done
+
+    _ude_out_ref="$_ude_out"
+}
+
 print_table() {
     if (($# != 2)); then
         log_error 'Usage: print_table HEADERS ROWS'
@@ -180,7 +245,13 @@ print_table() {
     local -n __pt_rows_ref=$2
 
     local -a _pt_headers=("${__pt_headers_ref[@]}")
-    local -a _pt_rows=("${__pt_rows_ref[@]}")
+    local -a _pt_rows=()
+    local _pt_raw_cell _pt_clean_cell
+
+    for _pt_raw_cell in "${__pt_rows_ref[@]}"; do
+        ui_escape_for_display "$_pt_raw_cell" _pt_clean_cell
+        _pt_rows+=("$_pt_clean_cell")
+    done
 
     local header_count=${#_pt_headers[@]}
     local value_count=${#_pt_rows[@]}

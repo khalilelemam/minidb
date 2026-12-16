@@ -114,6 +114,53 @@ schema_build_column_indices() {
     done
 }
 
+schema_resolve_projection() {
+    if (($# != 5)); then
+        log_error 'Usage: schema_resolve_projection TABLE_NAME ORDER_ARRAY SELECTED_COLS OUT_HEADERS OUT_INDICES'
+        return 2
+    fi
+
+    local _srp_table_name="$1"
+    local _srp_order_name="$2"
+    local _srp_selected_name="$3"
+    local _srp_headers_name="$4"
+    local _srp_indices_name="$5"
+    local _srp_col _srp_i
+    local -A _srp_col_map=()
+
+    assert_indexed_array "$_srp_order_name" 'Column order must be an indexed array' || return 2
+    assert_indexed_array "$_srp_selected_name" 'Selected columns must be an indexed array' || return 2
+    assert_indexed_array "$_srp_headers_name" 'Output headers must be an indexed array' || return 2
+    assert_indexed_array "$_srp_indices_name" 'Output indices must be an indexed array' || return 2
+
+    local -n _srp_order_ref="$_srp_order_name"
+    local -n _srp_selected_ref="$_srp_selected_name"
+    local -n _srp_headers_ref="$_srp_headers_name"
+    local -n _srp_indices_ref="$_srp_indices_name"
+
+    schema_build_column_indices "$_srp_order_name" _srp_col_map || return 2
+    _srp_headers_ref=()
+    _srp_indices_ref=()
+
+    if ((${#_srp_selected_ref[@]} == 0)); then
+        for ((_srp_i = 0; _srp_i < ${#_srp_order_ref[@]}; _srp_i++)); do
+            _srp_headers_ref+=("${_srp_order_ref[_srp_i]}")
+            _srp_indices_ref+=("$_srp_i")
+        done
+        return 0
+    fi
+
+    for _srp_col in "${_srp_selected_ref[@]}"; do
+        schema_validate_column_name "$_srp_col" || return 1
+        if [[ ! -v "_srp_col_map[$_srp_col]" ]]; then
+            log_error "Column '$_srp_col' not found in table: $_srp_table_name"
+            return 1
+        fi
+        _srp_headers_ref+=("$_srp_col")
+        _srp_indices_ref+=("${_srp_col_map[$_srp_col]}")
+    done
+}
+
 list_tables() {
     _require_table_storage || return 1
 

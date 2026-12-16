@@ -32,17 +32,6 @@ validate_boolean() {
     fi
 }
 
-validate_string() {
-    local input="${1-}"
-
-    # Rows use a pipe-delimited format without escaping, so these bytes are reserved.
-    if [[ "$input" == *'|'* || "$input" == *$'\t'* ||
-          "$input" == *$'\r'* || "$input" == *$'\n'* ]]; then
-        log_error 'String values cannot contain the reserved row delimiter or line breaks'
-        return 1
-    fi
-}
-
 validate_type() {
     local input="${1-}"
     local expected_type="${2-}"
@@ -58,7 +47,8 @@ validate_type() {
             validate_boolean "$input"
             ;;
         string)
-            validate_string "$input"
+            # Strings accept any content; row_codec escapes delimiters and control chars.
+            return 0
             ;;
         *)
             log_error "Unknown type: $expected_type"

@@ -14,8 +14,19 @@ bash minidb
 
 Database directories are stored in `databases/` beside the application script.
 After connecting to a database, the table menu supports creating, listing,
-describing, and dropping tables, plus inserting one or more rows, selecting
-stored rows, deleting a row by primary key, and updating columns by primary key.
+describing, and dropping tables, plus inserting rows, selecting stored rows with
+optional column projection and WHERE filtering, deleting rows by primary key,
+WHERE filter, or explicitly all rows, and updating columns by primary key,
+WHERE filter, or explicitly all rows.
+
+Destructive bulk operations require explicit confirmation in the interactive
+forms. The `delete_from_table` and `update_table` functions require a selector;
+use `delete_all_rows` or `update_all_rows` when every row is intended.
+
+Interactive value prompts and table output share one escape syntax: `\n`, `\r`,
+`\t`, and `\\`. Table output shows a real newline as `\n` and a literal
+backslash as `\\`, so a displayed value can be typed back into a prompt to
+target the same row.
 
 ## Tests
 
