@@ -2,11 +2,12 @@
 
 set -uo pipefail
 
-PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-source "$PROJECT_ROOT/lib/logging.sh"
-source "$PROJECT_ROOT/lib/ui.sh"
-source "$PROJECT_ROOT/src/database.sh"
-source "$PROJECT_ROOT/src/table_cli.sh"
+MINIDB_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$MINIDB_ROOT/lib/logging.sh"
+source "$MINIDB_ROOT/lib/ui.sh"
+source "$MINIDB_ROOT/src/database.sh"
+source "$MINIDB_ROOT/src/database_cli.sh"
+source "$MINIDB_ROOT/src/table_cli.sh"
 
 declare -r MAIN_MENU=(
     "List Databases"
@@ -51,9 +52,9 @@ table_menu() {
 }
 
 main() {
-    local choice db_name
+    local choice
 
-    initialize_storage
+    initialize_storage || return 1
     ui_print_banner
     log_info "Connected database: $connect_db_name"
 
@@ -62,31 +63,15 @@ main() {
         ui_read_prompt 'Select an action:' choice || return 0
 
         case "$choice" in
-            1)
-                print_databases
-                ;;
-            2)
-                ui_print_form_header 'Create Database' 'Database names may use letters, numbers, and underscores.'
-                ui_read_prompt 'Database name:' db_name || return 0
-                create_database "$db_name"
-                ;;
-            3)
-                ui_print_form_header 'Connect to Database' 'Choose an existing database to manage its tables.'
-                ui_read_prompt 'Database name:' db_name || return 0
-                connect_database "$db_name" && table_menu
-                ;;
-            4)
-                ui_print_form_header 'Drop Database' 'The database directory and all its tables will be removed.'
-                ui_read_prompt 'Database name:' db_name || return 0
-                drop_database "$db_name"
-                ;;
+            1) print_databases ;;
+            2) create_database_form ;;
+            3) connect_database_form && table_menu ;;
+            4) drop_database_form ;;
             5)
                 log_info 'Exiting MiniDB.'
                 return 0
                 ;;
-            *)
-                log_warn "Invalid main-menu option: $choice"
-                ;;
+            *) log_warn "Invalid main-menu option: $choice" ;;
         esac
     done
 }

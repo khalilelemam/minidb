@@ -20,8 +20,11 @@ stored rows, deleting a row by primary key, and updating columns by primary key.
 ## Tests
 
 ```bash
-bash tests/test_table_operations.sh
+bash tests/run_all.sh
 ```
+
+Individual test files (`test_validation_and_ui.sh`, `test_database_operations.sh`,
+and `test_table_operations.sh`) can also be run directly with `bash`.
 
 ## Terminal output
 
