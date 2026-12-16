@@ -106,6 +106,41 @@ if where_matches_value '10' '<' '2' int; then
     fail 'where_matches_value compared ints lexicographically instead of numerically'
 fi
 
+# Exact integer comparison must not overflow Bash arithmetic.
+where_matches_value '9223372036854775808' '>' '0' int
+where_matches_value '-9223372036854775809' '<' '0' int
+if where_matches_value '18446744073709551616' '=' '0' int; then
+    fail 'where_matches_value wrapped a large integer to zero'
+fi
+
+# Exact decimal comparison must not round through floating point.
+where_matches_value '0.1' '<' '0.10000000000000001' decimal
+where_matches_value '9007199254740992.0' '<' '9007199254740993.0' decimal
+if where_matches_value '0.1' '=' '0.10000000000000001' decimal ||
+   where_matches_value '9007199254740992.0' '=' '9007199254740993.0' decimal; then
+    fail 'where_matches_value compared distinct decimals as equal'
+fi
+
+# Comparator failures are reported as errors (status 2), not non-matches (status 1).
+where_status=0
+where_matches_value 'not-an-int' '=' '1' int >/dev/null 2>&1 || where_status=$?
+((where_status == 2)) || fail 'invalid int comparison did not return an error status'
+where_status=0
+where_matches_value '1' '~' '1' int >/dev/null 2>&1 || where_status=$?
+((where_status == 2)) || fail 'invalid operator did not return an error status'
+
+# Interactive filter escape decoding.
+decoded_value=''
+ui_decode_escapes 'line1\nline2' decoded_value
+[[ "$decoded_value" == $'line1\nline2' ]] || fail 'ui_decode_escapes did not decode newline'
+ui_decode_escapes 'C:\Users' decoded_value
+[[ "$decoded_value" == 'C:\Users' ]] || fail 'ui_decode_escapes changed an ordinary path'
+ui_decode_escapes '\\n' decoded_value
+[[ "$decoded_value" == '\n' ]] || fail 'ui_decode_escapes did not preserve a literal backslash-n'
+if ui_decode_escapes 'dangling\' decoded_value >/dev/null 2>&1; then
+    fail 'ui_decode_escapes accepted a dangling backslash'
+fi
+
 # Table rendering & control-char sanitization
 declare -a tbl_headers=(id name)
 declare -a tbl_rows=(1 $'Ada\nLovelace' 2 Lin)
@@ -113,6 +148,14 @@ rendered="$(NO_COLOR=1 print_table tbl_headers tbl_rows)"
 [[ "$rendered" == *'| id | name          |'* && "$rendered" == *'| 1  | Ada\nLovelace |'* &&
    "$rendered" == *'(2 rows)'* ]] ||
     fail 'print_table output formatting or sanitization was incorrect'
+
+# Display escaping is injective: newline and literal backslash-n differ.
+declare -a ambiguous_headers=(value)
+declare -a ambiguous_rows=($'a\nb' 'a\nb' 'C:\Users')
+ambiguous_rendered="$(NO_COLOR=1 print_table ambiguous_headers ambiguous_rows)"
+[[ "$ambiguous_rendered" == *'a\nb'* && "$ambiguous_rendered" == *'a\\nb'* &&
+   "$ambiguous_rendered" == *'C:\\Users'* ]] ||
+    fail 'print_table display escaping was ambiguous'
 
 declare -a bad_rows=(1 Ada 2)
 if print_table tbl_headers bad_rows >/dev/null 2>&1; then
