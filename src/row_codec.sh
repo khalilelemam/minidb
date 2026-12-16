@@ -19,26 +19,69 @@ row_require_table_file() {
     fi
 }
 
+_encode_cell() {
+    local _ec_val="$1"
+    local _ec_out_name="$2"
+    local -n _ec_out_ref="$_ec_out_name"
+
+    # Escape backslashes first so escaped delimiters and control chars stay unambiguous.
+    _ec_val="${_ec_val//\\/\\\\}"
+    _ec_val="${_ec_val//|/\\|}"
+    _ec_val="${_ec_val//$'\n'/\\n}"
+    _ec_val="${_ec_val//$'\r'/\\r}"
+    _ec_val="${_ec_val//$'\t'/\\t}"
+    _ec_out_ref="$_ec_val"
+}
+
 row_split() {
     if (($# != 2)); then
         log_error 'Usage: row_split ROW CELLS_ARRAY'
         return 2
     fi
 
-    local _rs_remaining="$1"
+    local _rs_rest="$1"
     local _rs_cells_name="$2"
+    local _rs_cell='' _rs_chunk _rs_ch _rs_esc
 
     assert_indexed_array "$_rs_cells_name" 'Row cells must be stored in an indexed array' || return 2
 
     local -n _rs_cells_ref="$_rs_cells_name"
     _rs_cells_ref=()
 
-    # Consume one delimiter at a time so leading, adjacent, and trailing empty fields stay intact.
-    while [[ "$_rs_remaining" == *'|'* ]]; do
-        _rs_cells_ref+=("${_rs_remaining%%|*}")
-        _rs_remaining="${_rs_remaining#*|}"
+    # Jump to the next escape or delimiter so escaped pipes/newlines are decoded losslessly
+    # while unescaped delimiters still preserve leading, adjacent, and trailing empty cells.
+    while [[ -n "$_rs_rest" ]]; do
+        _rs_chunk="${_rs_rest%%[\\|]*}"
+        _rs_cell+="$_rs_chunk"
+        _rs_rest="${_rs_rest#"$_rs_chunk"}"
+        [[ -z "$_rs_rest" ]] && break
+
+        _rs_ch="${_rs_rest:0:1}"
+        if [[ "$_rs_ch" == '|' ]]; then
+            _rs_cells_ref+=("$_rs_cell")
+            _rs_cell=''
+            _rs_rest="${_rs_rest:1}"
+        else
+            if ((${#_rs_rest} < 2)); then
+                log_error 'Malformed escape sequence in stored row'
+                return 1
+            fi
+            _rs_esc="${_rs_rest:1:1}"
+            _rs_rest="${_rs_rest:2}"
+            case "$_rs_esc" in
+                '\') _rs_cell+='\' ;;
+                '|') _rs_cell+='|' ;;
+                n)   _rs_cell+=$'\n' ;;
+                r)   _rs_cell+=$'\r' ;;
+                t)   _rs_cell+=$'\t' ;;
+                *)
+                    log_error "Unknown escape sequence in stored row: \\$_rs_esc"
+                    return 1
+                    ;;
+            esac
+        fi
     done
-    _rs_cells_ref+=("$_rs_remaining")
+    _rs_cells_ref+=("$_rs_cell")
 }
 
 row_join() {
@@ -49,7 +92,7 @@ row_join() {
 
     local _rj_cells_name="$1"
     local _rj_output_name="$2"
-    local _rj_value _rj_separator='' _rj_serialized_row=''
+    local _rj_value _rj_encoded _rj_separator='' _rj_serialized_row=''
 
     assert_indexed_array "$_rj_cells_name" 'Row serialization requires an indexed cells array' || return 2
     validate_var_name "$_rj_output_name" 'Row serialization output' || return 2
@@ -58,11 +101,8 @@ row_join() {
     local -n _rj_output_ref="$_rj_output_name"
 
     for _rj_value in "${_rj_cells_ref[@]}"; do
-        # Rows are pipe-delimited without escaping, so delimiters and line breaks cannot be stored.
-        if ! validate_string "$_rj_value"; then
-            return 1
-        fi
-        _rj_serialized_row+="${_rj_separator}${_rj_value}"
+        _encode_cell "$_rj_value" _rj_encoded
+        _rj_serialized_row+="${_rj_separator}${_rj_encoded}"
         _rj_separator='|'
     done
     _rj_output_ref="$_rj_serialized_row"

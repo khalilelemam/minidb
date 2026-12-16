@@ -32,11 +32,21 @@ connect_database_form() {
 }
 
 drop_database_form() {
-    local db_name
+    local db_name confirm_status
 
     ui_print_form_header 'Drop Database' 'The database directory and all its tables will be removed.'
     if ! ui_read_prompt 'Database name:' db_name; then
         log_warn 'Database drop cancelled.'
+        return 0
+    fi
+
+    if ! ui_confirm "Confirm drop database '$db_name'? [y/N]:" 0; then
+        confirm_status=$?
+        if ((confirm_status == 2)); then
+            log_warn 'Database drop cancelled.'
+        else
+            log_info 'Database drop cancelled; no databases changed.'
+        fi
         return 0
     fi
 

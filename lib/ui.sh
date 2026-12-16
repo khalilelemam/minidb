@@ -167,6 +167,62 @@ ui_confirm() {
     done
 }
 
+_ui_sanitize_cell() {
+    local _usc_val="$1"
+    local _usc_out_var="$2"
+    local -n _usc_out_ref="$_usc_out_var"
+
+    # Escape backslashes first so display output is unambiguous: a real newline
+    # renders as \n, while a literal backslash followed by n renders as \\n.
+    _usc_val="${_usc_val//\\/\\\\}"
+    _usc_val="${_usc_val//$'\n'/\\n}"
+    _usc_val="${_usc_val//$'\r'/\\r}"
+    _usc_val="${_usc_val//$'\t'/\\t}"
+    _usc_out_ref="$_usc_val"
+}
+
+# Decode the escape syntax used by interactive filter values. Unknown escapes
+# are preserved literally, so ordinary paths such as C:\Users keep working.
+ui_decode_escapes() {
+    if (($# != 2)); then
+        log_error 'Usage: ui_decode_escapes VALUE OUTPUT_VARIABLE'
+        return 2
+    fi
+
+    local _ude_val="$1"
+    local _ude_out_name="$2"
+    local _ude_out='' _ude_rest _ude_chunk _ude_ch
+    local -n _ude_out_ref="$_ude_out_name"
+
+    validate_var_name "$_ude_out_name" 'Decoded value output' || return 2
+
+    _ude_rest="$_ude_val"
+    while [[ -n "$_ude_rest" ]]; do
+        _ude_chunk="${_ude_rest%%\\*}"
+        _ude_out+="$_ude_chunk"
+        _ude_rest="${_ude_rest#"$_ude_chunk"}"
+        [[ -z "$_ude_rest" ]] && break
+
+        if ((${#_ude_rest} < 2)); then
+            log_error 'Dangling backslash in input'
+            return 1
+        fi
+
+        _ude_ch="${_ude_rest:1:1}"
+        _ude_rest="${_ude_rest:2}"
+        case "$_ude_ch" in
+            '\') _ude_out+='\' ;;
+            n)   _ude_out+=$'\n' ;;
+            r)   _ude_out+=$'\r' ;;
+            t)   _ude_out+=$'\t' ;;
+            '|') _ude_out+='|' ;;
+            *)   _ude_out+="\\$_ude_ch" ;;
+        esac
+    done
+
+    _ude_out_ref="$_ude_out"
+}
+
 print_table() {
     if (($# != 2)); then
         log_error 'Usage: print_table HEADERS ROWS'
@@ -180,7 +236,13 @@ print_table() {
     local -n __pt_rows_ref=$2
 
     local -a _pt_headers=("${__pt_headers_ref[@]}")
-    local -a _pt_rows=("${__pt_rows_ref[@]}")
+    local -a _pt_rows=()
+    local _pt_raw_cell _pt_clean_cell
+
+    for _pt_raw_cell in "${__pt_rows_ref[@]}"; do
+        _ui_sanitize_cell "$_pt_raw_cell" _pt_clean_cell
+        _pt_rows+=("$_pt_clean_cell")
+    done
 
     local header_count=${#_pt_headers[@]}
     local value_count=${#_pt_rows[@]}
