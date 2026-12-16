@@ -56,15 +56,15 @@ fi
 
 # Row codec edge cases (leading, adjacent, and trailing empty fields)
 declare -a parsed_cells=()
-_split_row '|Ada||' parsed_cells
-[[ "${#parsed_cells[@]}" -eq 4 ]] || fail '_split_row did not preserve empty fields'
+row_split '|Ada||' parsed_cells
+[[ "${#parsed_cells[@]}" -eq 4 ]] || fail 'row_split did not preserve empty fields'
 [[ "${parsed_cells[0]}" == '' && "${parsed_cells[1]}" == 'Ada' &&
    "${parsed_cells[2]}" == '' && "${parsed_cells[3]}" == '' ]] ||
-    fail '_split_row field values were wrong'
+    fail 'row_split field values were wrong'
 
 joined=''
-_join_row parsed_cells joined
-[[ "$joined" == '|Ada||' ]] || fail '_join_row did not reconstruct row'
+row_join parsed_cells joined
+[[ "$joined" == '|Ada||' ]] || fail 'row_join did not reconstruct row'
 
 # Table rendering & validation
 declare -a tbl_headers=(id name)

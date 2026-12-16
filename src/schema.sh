@@ -9,19 +9,19 @@ source "$MINIDB_ROOT/lib/logging.sh"
 source "$MINIDB_ROOT/lib/ui.sh"
 source "$MINIDB_ROOT/lib/validation.sh"
 
-_validate_table_name() {
+schema_validate_table_name() {
     validate_identifier "${1-}" "Table"
 }
 
-_validate_column_name() {
+schema_validate_column_name() {
     validate_identifier "${1-}" "Column"
 }
 
-_validate_column() {
+schema_validate_column() {
     local column_name="${1-}"
     local column_type="${2-}"
 
-    _validate_column_name "$column_name" || return 1
+    schema_validate_column_name "$column_name" || return 1
     validate_supported_type "$column_type" "$column_name"
 }
 
@@ -156,7 +156,7 @@ get_table_schema() {
     local -A seen_columns=()
     local -a schema_definitions=()
 
-    if ! _validate_table_name "$table_name" || ! _require_table_storage; then
+    if ! schema_validate_table_name "$table_name" || ! _require_table_storage; then
         return 1
     elif ! _table_exists "$table_name"; then
         log_warn "Table does not exist: $table_name"
@@ -244,7 +244,7 @@ create_table() {
     local column_name column_type separator='' metadata_entry metadata_tmp table_path
     local -A seen_columns=()
 
-    if ! _validate_table_name "$table_name"; then
+    if ! schema_validate_table_name "$table_name"; then
         return 1
     elif ! _require_table_storage; then
         return 1
@@ -268,7 +268,7 @@ create_table() {
     fi
 
     for column_name in "${_ct_order_ref[@]}"; do
-        if ! _validate_column_name "$column_name"; then
+        if ! schema_validate_column_name "$column_name"; then
             return 1
         elif [[ -v "seen_columns[$column_name]" ]]; then
             log_error "Column appears more than once: $column_name"
@@ -279,7 +279,7 @@ create_table() {
         fi
 
         column_type="${_ct_types_ref[$column_name]}"
-        _validate_column "$column_name" "$column_type" || return 1
+        schema_validate_column "$column_name" "$column_type" || return 1
         seen_columns["$column_name"]=1
     done
 
@@ -331,7 +331,7 @@ drop_table() {
     local table_name="${1-}"
     local metadata_tmp backup_dir backup_table table_path
 
-    if ! _validate_table_name "$table_name"; then
+    if ! schema_validate_table_name "$table_name"; then
         return 1
     elif ! _require_table_storage; then
         return 1

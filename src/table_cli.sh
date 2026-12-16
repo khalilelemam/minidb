@@ -91,7 +91,7 @@ create_table_form() {
         log_warn 'Table creation cancelled.'
         return 0
     fi
-    _validate_table_name "$table_name" || return 1
+    schema_validate_table_name "$table_name" || return 1
 
     while true; do
         if ! ui_read_prompt 'Column name (empty to finish):' column_name; then
@@ -107,7 +107,7 @@ create_table_form() {
             break
         fi
 
-        _validate_column_name "$column_name" || continue
+        schema_validate_column_name "$column_name" || continue
 
         for existing_column in "${column_order[@]}"; do
             if [[ "$existing_column" == "$column_name" ]]; then
@@ -120,7 +120,7 @@ create_table_form() {
             log_warn 'Table creation cancelled.'
             return 0
         fi
-        _validate_column "$column_name" "$column_type" || continue
+        schema_validate_column "$column_name" "$column_type" || continue
 
         column_types["$column_name"]="$column_type"
         column_order+=("$column_name")
@@ -254,7 +254,7 @@ update_table_form() {
         fi
         [[ -z "$column_name" ]] && break
 
-        if ! _validate_column_name "$column_name" || [[ ! -v "column_types[$column_name]" ]]; then
+        if ! schema_validate_column_name "$column_name" || [[ ! -v "column_types[$column_name]" ]]; then
             log_warn "Column not found in table: $column_name"
             continue
         fi

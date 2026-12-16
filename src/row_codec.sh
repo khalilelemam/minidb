@@ -9,7 +9,7 @@ source "$MINIDB_ROOT/lib/logging.sh"
 source "$MINIDB_ROOT/lib/typing.sh"
 source "$MINIDB_ROOT/lib/validation.sh"
 
-_require_table_file() {
+row_require_table_file() {
     local table_name="$1"
     local table_path="$current_db/$table_name"
 
@@ -19,58 +19,58 @@ _require_table_file() {
     fi
 }
 
-_split_row() {
+row_split() {
     if (($# != 2)); then
-        log_error 'Usage: _split_row ROW CELLS_ARRAY'
+        log_error 'Usage: row_split ROW CELLS_ARRAY'
         return 2
     fi
 
-    local _sr_remaining="$1"
-    local _sr_cells_name="$2"
+    local _rs_remaining="$1"
+    local _rs_cells_name="$2"
 
-    assert_indexed_array "$_sr_cells_name" 'Row cells must be stored in an indexed array' || return 2
+    assert_indexed_array "$_rs_cells_name" 'Row cells must be stored in an indexed array' || return 2
 
-    local -n _sr_cells_ref="$_sr_cells_name"
-    _sr_cells_ref=()
+    local -n _rs_cells_ref="$_rs_cells_name"
+    _rs_cells_ref=()
 
     # Consume one delimiter at a time so leading, adjacent, and trailing empty fields stay intact.
-    while [[ "$_sr_remaining" == *'|'* ]]; do
-        _sr_cells_ref+=("${_sr_remaining%%|*}")
-        _sr_remaining="${_sr_remaining#*|}"
+    while [[ "$_rs_remaining" == *'|'* ]]; do
+        _rs_cells_ref+=("${_rs_remaining%%|*}")
+        _rs_remaining="${_rs_remaining#*|}"
     done
-    _sr_cells_ref+=("$_sr_remaining")
+    _rs_cells_ref+=("$_rs_remaining")
 }
 
-_join_row() {
+row_join() {
     if (($# != 2)); then
-        log_error 'Usage: _join_row CELLS_ARRAY OUTPUT_VARIABLE'
+        log_error 'Usage: row_join CELLS_ARRAY OUTPUT_VARIABLE'
         return 2
     fi
 
-    local _jr_cells_name="$1"
-    local _jr_output_name="$2"
-    local _jr_value _jr_separator='' _jr_serialized_row=''
+    local _rj_cells_name="$1"
+    local _rj_output_name="$2"
+    local _rj_value _rj_separator='' _rj_serialized_row=''
 
-    assert_indexed_array "$_jr_cells_name" 'Row serialization requires an indexed cells array' || return 2
-    validate_var_name "$_jr_output_name" 'Row serialization output' || return 2
+    assert_indexed_array "$_rj_cells_name" 'Row serialization requires an indexed cells array' || return 2
+    validate_var_name "$_rj_output_name" 'Row serialization output' || return 2
 
-    local -n _jr_cells_ref="$_jr_cells_name"
-    local -n _jr_output_ref="$_jr_output_name"
+    local -n _rj_cells_ref="$_rj_cells_name"
+    local -n _rj_output_ref="$_rj_output_name"
 
-    for _jr_value in "${_jr_cells_ref[@]}"; do
+    for _rj_value in "${_rj_cells_ref[@]}"; do
         # Rows are pipe-delimited without escaping, so delimiters and line breaks cannot be stored.
-        if ! validate_string "$_jr_value"; then
+        if ! validate_string "$_rj_value"; then
             return 1
         fi
-        _jr_serialized_row+="${_jr_separator}${_jr_value}"
-        _jr_separator='|'
+        _rj_serialized_row+="${_rj_separator}${_rj_value}"
+        _rj_separator='|'
     done
-    _jr_output_ref="$_jr_serialized_row"
+    _rj_output_ref="$_rj_serialized_row"
 }
 
-_validate_stored_row() {
+row_validate_stored() {
     if (($# != 4)); then
-        log_error 'Usage: _validate_stored_row TABLE_NAME CELLS_ARRAY TYPES_ARRAY ORDER_ARRAY'
+        log_error 'Usage: row_validate_stored TABLE_NAME CELLS_ARRAY TYPES_ARRAY ORDER_ARRAY'
         return 2
     fi
 
@@ -84,27 +84,27 @@ _validate_stored_row() {
     assert_assoc_array "$types_name" 'Stored-row validation requires an associative types map' || return 2
     assert_indexed_array "$order_name" 'Stored-row validation requires an indexed column order' || return 2
 
-    local -n _vsr_cells_ref="$cells_name"
-    local -n _vsr_types_ref="$types_name"
-    local -n _vsr_order_ref="$order_name"
+    local -n _rvs_cells_ref="$cells_name"
+    local -n _rvs_types_ref="$types_name"
+    local -n _rvs_order_ref="$order_name"
 
-    if ((${#_vsr_cells_ref[@]} != ${#_vsr_order_ref[@]})); then
+    if ((${#_rvs_cells_ref[@]} != ${#_rvs_order_ref[@]})); then
         log_error "Malformed row found in table: $table_name"
         return 1
     fi
 
-    for ((column_index = 0; column_index < ${#_vsr_order_ref[@]}; column_index++)); do
-        column_name="${_vsr_order_ref[column_index]}"
-        if ! validate_type "${_vsr_cells_ref[column_index]}" "${_vsr_types_ref[$column_name]}"; then
+    for ((column_index = 0; column_index < ${#_rvs_order_ref[@]}; column_index++)); do
+        column_name="${_rvs_order_ref[column_index]}"
+        if ! validate_type "${_rvs_cells_ref[column_index]}" "${_rvs_types_ref[$column_name]}"; then
             log_error "Invalid stored value in table: $table_name"
             return 1
         fi
     done
 }
 
-_read_table_rows() {
+row_read_all() {
     if (($# != 4)); then
-        log_error 'Usage: _read_table_rows TABLE_NAME TYPES_ARRAY ORDER_ARRAY OUT_CELLS_ARRAY'
+        log_error 'Usage: row_read_all TABLE_NAME TYPES_ARRAY ORDER_ARRAY OUT_CELLS_ARRAY'
         return 2
     fi
 
@@ -118,16 +118,16 @@ _read_table_rows() {
     assert_assoc_array "$types_name" 'Column types must be an associative array' || return 2
     assert_indexed_array "$order_name" 'Column order must be an indexed array' || return 2
     assert_indexed_array "$out_rows_name" 'Rows output must be an indexed array' || return 2
-    _require_table_file "$table_name" || return 1
+    row_require_table_file "$table_name" || return 1
 
-    local -n _rtr_out_ref="$out_rows_name"
-    _rtr_out_ref=()
+    local -n _rra_out_ref="$out_rows_name"
+    _rra_out_ref=()
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
-        if ! _split_row "$stored_row" row_cells ||
-           ! _validate_stored_row "$table_name" row_cells "$types_name" "$order_name"; then
+        if ! row_split "$stored_row" row_cells ||
+           ! row_validate_stored "$table_name" row_cells "$types_name" "$order_name"; then
             return 1
         fi
-        _rtr_out_ref+=("${row_cells[@]}")
+        _rra_out_ref+=("${row_cells[@]}")
     done < "$current_db/$table_name"
 }

@@ -95,14 +95,14 @@ insert_into_table() {
         row_cells+=("$value")
     done
 
-    _require_table_file "$table_name" || return 1
-    _join_row row_cells row || return 1
+    row_require_table_file "$table_name" || return 1
+    row_join row_cells row || return 1
     table_path="$current_db/$table_name"
 
     # Check uniqueness against persisted rows before appending the new record.
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
-        if ! _split_row "$stored_row" stored_values ||
-           ! _validate_stored_row "$table_name" stored_values column_types column_order; then
+        if ! row_split "$stored_row" stored_values ||
+           ! row_validate_stored "$table_name" stored_values column_types column_order; then
             return 1
         elif [[ "${stored_values[primary_key_index]}" == "${_iit_values_ref[$primary_key]}" ]]; then
             log_error "Duplicate primary-key value for column: $primary_key"
@@ -125,7 +125,7 @@ select_from_table() {
     local -A column_types=()
 
     get_table_schema "$table_name" column_types column_order primary_key || return 1
-    _read_table_rows "$table_name" column_types column_order rows || return 1
+    row_read_all "$table_name" column_types column_order rows || return 1
 
     if ((${#rows[@]} == 0)); then
         log_info "No rows found in table: $table_name"
@@ -151,7 +151,7 @@ delete_from_table() {
     get_table_schema "$table_name" column_types column_order primary_key || return 1
     schema_get_primary_key_index "$primary_key" column_order primary_key_index || return 1
     _validate_pk_target_value "$key_value" "${column_types[$primary_key]}" || return 1
-    _require_table_file "$table_name" || return 1
+    row_require_table_file "$table_name" || return 1
 
     table_path="$current_db/$table_name"
     if ! temp_file=$(mktemp "$current_db/.delete.XXXXXX"); then
@@ -160,8 +160,8 @@ delete_from_table() {
     fi
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
-        if ! _split_row "$stored_row" row_cells ||
-           ! _validate_stored_row "$table_name" row_cells column_types column_order; then
+        if ! row_split "$stored_row" row_cells ||
+           ! row_validate_stored "$table_name" row_cells column_types column_order; then
             rm -f -- "$temp_file"
             return 1
         fi
@@ -176,7 +176,7 @@ delete_from_table() {
             continue
         fi
 
-        if ! _join_row row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
+        if ! row_join row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
             rm -f -- "$temp_file"
             log_error "Failed to prepare deletion for table: $table_name"
             return 1
@@ -215,7 +215,7 @@ update_table() {
 
     # Validate every requested change before creating a replacement file.
     for column_name in "${!_ut_changes_ref[@]}"; do
-        _validate_column_name "$column_name" || return 1
+        schema_validate_column_name "$column_name" || return 1
         if [[ ! -v "column_types[$column_name]" ]]; then
             log_error "Column not found in table: $column_name"
             return 1
@@ -223,7 +223,7 @@ update_table() {
         validate_type "${_ut_changes_ref[$column_name]}" "${column_types[$column_name]}" || return 1
     done
 
-    _require_table_file "$table_name" || return 1
+    row_require_table_file "$table_name" || return 1
     schema_build_column_indices column_order column_indices || return 2
 
     table_path="$current_db/$table_name"
@@ -233,8 +233,8 @@ update_table() {
     fi
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
-        if ! _split_row "$stored_row" row_cells ||
-           ! _validate_stored_row "$table_name" row_cells column_types column_order; then
+        if ! row_split "$stored_row" row_cells ||
+           ! row_validate_stored "$table_name" row_cells column_types column_order; then
             rm -f -- "$temp_file"
             return 1
         fi
@@ -263,7 +263,7 @@ update_table() {
         fi
         seen_keys+=("$updated_key")
 
-        if ! _join_row row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
+        if ! row_join row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
             rm -f -- "$temp_file"
             log_error "Failed to prepare update for table: $table_name"
             return 1
