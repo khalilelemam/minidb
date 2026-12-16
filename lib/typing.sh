@@ -32,11 +32,6 @@ validate_boolean() {
     fi
 }
 
-validate_string() {
-    # Strings of any content are accepted; row_codec handles escaping delimiters and control chars.
-    return 0
-}
-
 validate_type() {
     local input="${1-}"
     local expected_type="${2-}"
@@ -52,7 +47,8 @@ validate_type() {
             validate_boolean "$input"
             ;;
         string)
-            validate_string "$input"
+            # Strings accept any content; row_codec escapes delimiters and control chars.
+            return 0
             ;;
         *)
             log_error "Unknown type: $expected_type"

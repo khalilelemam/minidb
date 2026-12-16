@@ -167,22 +167,31 @@ ui_confirm() {
     done
 }
 
-_ui_sanitize_cell() {
-    local _usc_val="$1"
-    local _usc_out_var="$2"
-    local -n _usc_out_ref="$_usc_out_var"
+# Render a value using the escape syntax shown in tables and accepted by prompts.
+# Returns 0 on success and 2 for a usage error.
+ui_escape_for_display() {
+    if (($# != 2)); then
+        log_error 'Usage: ui_escape_for_display VALUE OUTPUT_VARIABLE'
+        return 2
+    fi
+
+    local _uefd_val="$1"
+    local _uefd_out_name="$2"
+
+    validate_var_name "$_uefd_out_name" 'Display value output' || return 2
+    local -n _uefd_out_ref="$_uefd_out_name"
 
     # Escape backslashes first so display output is unambiguous: a real newline
     # renders as \n, while a literal backslash followed by n renders as \\n.
-    _usc_val="${_usc_val//\\/\\\\}"
-    _usc_val="${_usc_val//$'\n'/\\n}"
-    _usc_val="${_usc_val//$'\r'/\\r}"
-    _usc_val="${_usc_val//$'\t'/\\t}"
-    _usc_out_ref="$_usc_val"
+    _uefd_val="${_uefd_val//\\/\\\\}"
+    _uefd_val="${_uefd_val//$'\n'/\\n}"
+    _uefd_val="${_uefd_val//$'\r'/\\r}"
+    _uefd_val="${_uefd_val//$'\t'/\\t}"
+    _uefd_out_ref="$_uefd_val"
 }
 
-# Decode the escape syntax used by interactive filter values. Unknown escapes
-# are preserved literally, so ordinary paths such as C:\Users keep working.
+# Decode the escape syntax accepted by interactive value prompts. Unknown
+# escapes are preserved literally, so ordinary paths such as C:\Users keep working.
 ui_decode_escapes() {
     if (($# != 2)); then
         log_error 'Usage: ui_decode_escapes VALUE OUTPUT_VARIABLE'
@@ -192,9 +201,9 @@ ui_decode_escapes() {
     local _ude_val="$1"
     local _ude_out_name="$2"
     local _ude_out='' _ude_rest _ude_chunk _ude_ch
-    local -n _ude_out_ref="$_ude_out_name"
 
     validate_var_name "$_ude_out_name" 'Decoded value output' || return 2
+    local -n _ude_out_ref="$_ude_out_name"
 
     _ude_rest="$_ude_val"
     while [[ -n "$_ude_rest" ]]; do
@@ -240,7 +249,7 @@ print_table() {
     local _pt_raw_cell _pt_clean_cell
 
     for _pt_raw_cell in "${__pt_rows_ref[@]}"; do
-        _ui_sanitize_cell "$_pt_raw_cell" _pt_clean_cell
+        ui_escape_for_display "$_pt_raw_cell" _pt_clean_cell
         _pt_rows+=("$_pt_clean_cell")
     done
 

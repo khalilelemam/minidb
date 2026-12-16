@@ -125,7 +125,7 @@ _prompt_column_value() {
     local _pcv_is_pk="$3"
     local _pcv_cancel_msg="$4"
     local _pcv_out_name="$5"
-    local _pcv_input
+    local _pcv_input _pcv_decoded
     local -n _pcv_out_ref="$_pcv_out_name"
 
     while true; do
@@ -133,12 +133,16 @@ _prompt_column_value() {
             log_warn "$_pcv_cancel_msg"
             return 1
         fi
-        if ((_pcv_is_pk)) && [[ -z "$_pcv_input" ]]; then
+        if ! ui_decode_escapes "$_pcv_input" _pcv_decoded; then
+            log_warn 'Enter a value with complete escape sequences.'
+            continue
+        fi
+        if ((_pcv_is_pk)) && [[ -z "$_pcv_decoded" ]]; then
             log_error 'Primary-key values cannot be empty'
             continue
         fi
-        if validate_type "$_pcv_input" "$_pcv_type"; then
-            _pcv_out_ref="$_pcv_input"
+        if validate_type "$_pcv_decoded" "$_pcv_type"; then
+            _pcv_out_ref="$_pcv_decoded"
             return 0
         fi
     done
@@ -204,7 +208,8 @@ insert_into_table_form() {
     local -A column_types=() values=()
     local -a column_order=()
 
-    ui_print_form_header 'Insert Rows' 'Choose a table, enter a complete row, then choose whether to add another.'
+    ui_print_form_header 'Insert Rows' \
+        'Enter a row, then choose whether to add another. Escapes: \n \r \t \\'
 
     if ! ui_read_prompt 'Table name:' table_name; then
         log_warn 'Insert cancelled.'
@@ -314,7 +319,7 @@ describe_table_form() {
 
 delete_from_table_form() {
     local table_name primary_key confirm_status prep_status
-    local has_where=0 where_col='' where_op='' where_val='' confirm_prompt
+    local has_where=0 where_col='' where_op='' where_val='' confirm_prompt where_display
     local -A column_types=()
     local -a column_order=()
 
@@ -334,7 +339,8 @@ delete_from_table_form() {
     fi
 
     if ((has_where)); then
-        confirm_prompt='Confirm delete matching row(s)? [y/N]:'
+        ui_escape_for_display "$where_val" where_display
+        confirm_prompt="Confirm delete rows matching $where_col $where_op '$where_display'? [y/N]:"
     else
         confirm_prompt="Confirm delete ALL rows from '$table_name'? [y/N]:"
     fi
@@ -358,13 +364,13 @@ delete_from_table_form() {
 
 update_table_form() {
     local table_name primary_key column_name column_type value is_pk prep_status confirm_status
-    local has_where=0 where_col='' where_op='' where_val='' confirm_prompt
+    local has_where=0 where_col='' where_op='' where_val='' confirm_prompt where_display
     local -A column_types=() changes=()
     local -a column_order=()
 
     if ! _prompt_table_and_schema \
         'Update Rows' \
-        'Filter rows with an optional WHERE condition, then enter column changes.' \
+        'Filter rows, then enter column changes. Escapes: \n \r \t \\' \
         'Update cancelled.' \
         table_name column_types column_order primary_key; then
         prep_status=$?
@@ -406,7 +412,8 @@ update_table_form() {
     fi
 
     if ((has_where)); then
-        confirm_prompt="Confirm update rows matching $where_col $where_op $where_val? [y/N]:"
+        ui_escape_for_display "$where_val" where_display
+        confirm_prompt="Confirm update rows matching $where_col $where_op '$where_display'? [y/N]:"
     else
         confirm_prompt="Confirm update ALL rows in '$table_name'? [y/N]:"
     fi

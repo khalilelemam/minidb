@@ -141,6 +141,31 @@ if ui_decode_escapes 'dangling\' decoded_value >/dev/null 2>&1; then
     fail 'ui_decode_escapes accepted a dangling backslash'
 fi
 
+# Public display escaping matches the rendering used by print_table.
+escaped_display=''
+ui_escape_for_display $'a\nb' escaped_display
+[[ "$escaped_display" == 'a\nb' ]] || fail 'ui_escape_for_display did not escape a newline'
+ui_escape_for_display 'a\nb' escaped_display
+[[ "$escaped_display" == 'a\\nb' ]] || fail 'ui_escape_for_display did not escape a literal backslash'
+if ui_escape_for_display 'value' >/dev/null 2>&1; then
+    fail 'ui_escape_for_display accepted a missing output variable'
+fi
+
+# Interactive value prompts accept the same escapes that display output shows.
+source "$PROJECT_ROOT/src/table_cli.sh"
+prompt_value=''
+_prompt_column_value 'Value:' string 0 'cancelled' prompt_value \
+    < <(printf '%s\n' 'a\tb') >/dev/null
+[[ "$prompt_value" == $'a\tb' ]] || fail 'interactive value prompt did not decode a tab escape'
+prompt_value=''
+_prompt_column_value 'Value:' string 0 'cancelled' prompt_value \
+    < <(printf '%s\n' 'C:\\Users') >/dev/null
+[[ "$prompt_value" == 'C:\Users' ]] || fail 'interactive value prompt did not decode an escaped backslash'
+prompt_value=''
+_prompt_column_value 'Value:' string 0 'cancelled' prompt_value \
+    < <(printf '%s\n' 'C:\Users') >/dev/null
+[[ "$prompt_value" == 'C:\Users' ]] || fail 'interactive value prompt changed an ordinary path'
+
 # Table rendering & control-char sanitization
 declare -a tbl_headers=(id name)
 declare -a tbl_rows=(1 $'Ada\nLovelace' 2 Lin)

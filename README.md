@@ -23,6 +23,11 @@ Destructive bulk operations require explicit confirmation in the interactive
 forms. The `delete_from_table` and `update_table` functions require a selector;
 use `delete_all_rows` or `update_all_rows` when every row is intended.
 
+Interactive value prompts and table output share one escape syntax: `\n`, `\r`,
+`\t`, and `\\`. Table output shows a real newline as `\n` and a literal
+backslash as `\\`, so a displayed value can be typed back into a prompt to
+target the same row.
+
 ## Tests
 
 ```bash
