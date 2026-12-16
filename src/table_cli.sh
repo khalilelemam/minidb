@@ -51,7 +51,7 @@ _prompt_where_filter() {
     local _pwf_out_col="$5"
     local _pwf_out_op="$6"
     local _pwf_out_val="$7"
-    local _pwf_col _pwf_op _pwf_val _pwf_type
+    local _pwf_col _pwf_op _pwf_val _pwf_val_decoded _pwf_type
 
     local -n _pwf_types_ref="$_pwf_types_name"
     local -n _pwf_has_ref="$_pwf_out_has"
@@ -99,11 +99,16 @@ _prompt_where_filter() {
     done
 
     while true; do
-        if ! ui_read_prompt "Filter value ($_pwf_type):" _pwf_val; then
+        if ! ui_read_prompt "Filter value ($_pwf_type; escapes: \\n \\r \\t \\\\):" _pwf_val; then
             log_warn "$_pwf_cancel_msg"
             return 2
         fi
-        if validate_type "$_pwf_val" "$_pwf_type"; then
+        if ! ui_decode_escapes "$_pwf_val" _pwf_val_decoded; then
+            log_warn 'Enter a value with complete escape sequences.'
+            continue
+        fi
+        if validate_type "$_pwf_val_decoded" "$_pwf_type"; then
+            _pwf_val="$_pwf_val_decoded"
             break
         fi
     done
@@ -314,7 +319,7 @@ delete_from_table_form() {
     local -a column_order=()
 
     if ! _prompt_table_and_schema \
-        'Delete Row' \
+        'Delete Rows' \
         'Delete rows matching an optional WHERE filter (empty deletes all rows).' \
         'Delete cancelled.' \
         table_name column_types column_order primary_key; then
@@ -347,18 +352,18 @@ delete_from_table_form() {
     if ((has_where)); then
         delete_from_table "$table_name" "$where_col" "$where_op" "$where_val"
     else
-        delete_from_table "$table_name"
+        delete_all_rows "$table_name"
     fi
 }
 
 update_table_form() {
-    local table_name primary_key column_name column_type value is_pk prep_status
-    local has_where=0 where_col='' where_op='' where_val=''
+    local table_name primary_key column_name column_type value is_pk prep_status confirm_status
+    local has_where=0 where_col='' where_op='' where_val='' confirm_prompt
     local -A column_types=() changes=()
     local -a column_order=()
 
     if ! _prompt_table_and_schema \
-        'Update Row' \
+        'Update Rows' \
         'Filter rows with an optional WHERE condition, then enter column changes.' \
         'Update cancelled.' \
         table_name column_types column_order primary_key; then
@@ -401,9 +406,25 @@ update_table_form() {
     fi
 
     if ((has_where)); then
+        confirm_prompt="Confirm update rows matching $where_col $where_op $where_val? [y/N]:"
+    else
+        confirm_prompt="Confirm update ALL rows in '$table_name'? [y/N]:"
+    fi
+
+    if ! ui_confirm "$confirm_prompt" 0; then
+        confirm_status=$?
+        if ((confirm_status == 2)); then
+            log_warn 'Update cancelled.'
+        else
+            log_info 'Update cancelled; no rows changed.'
+        fi
+        return 0
+    fi
+
+    if ((has_where)); then
         update_table "$table_name" changes "$where_col" "$where_op" "$where_val"
     else
-        update_table "$table_name" changes
+        update_all_rows "$table_name" changes
     fi
 }
 

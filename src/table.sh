@@ -13,21 +13,6 @@ source "$TABLE_MODULE_DIR/schema.sh"
 source "$TABLE_MODULE_DIR/row_codec.sh"
 source "$TABLE_MODULE_DIR/where.sh"
 
-_contains_matching_key() {
-    local target="$1"
-    local array_name="$2"
-    local key_type="$3"
-    local item
-    local -n _cmk_array_ref="$array_name"
-
-    for item in "${_cmk_array_ref[@]}"; do
-        if where_matches_value "$item" '=' "$target" "$key_type"; then
-            return 0
-        fi
-    done
-    return 1
-}
-
 _validate_pk_target_value() {
     local key_value="$1"
     local key_type="$2"
@@ -61,7 +46,7 @@ insert_into_table() {
     local table_name="$1"
     local values_name="$2"
     local column_name value row table_path primary_key primary_key_index
-    local stored_row key_type
+    local stored_row key_type target_key stored_key
     local -a column_order=() stored_values=() row_cells=()
     local -A column_types=()
 
@@ -97,12 +82,22 @@ insert_into_table() {
     table_path="$current_db/$table_name"
     key_type="${column_types[$primary_key]}"
 
+    if ! where_canonicalize_value "${_iit_values_ref[$primary_key]}" "$key_type" target_key; then
+        log_error "Invalid primary-key value for column: $primary_key"
+        return 1
+    fi
+
     # Check uniqueness against persisted rows before appending the new record.
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
         if ! row_split "$stored_row" stored_values ||
            ! row_validate_stored "$table_name" stored_values column_types column_order; then
             return 1
-        elif where_matches_value "${stored_values[primary_key_index]}" '=' "${_iit_values_ref[$primary_key]}" "$key_type"; then
+        fi
+
+        if ! where_canonicalize_value "${stored_values[primary_key_index]}" "$key_type" stored_key; then
+            log_error "Invalid stored primary-key value in table: $table_name"
+            return 1
+        elif [[ "$stored_key" == "$target_key" ]]; then
             log_error "Duplicate primary-key value for column: $primary_key"
             return 1
         fi
@@ -120,7 +115,7 @@ select_from_table() {
     local table_name="${1-}"
     local columns_name='' has_where=0
     local where_col='' where_op='' where_val=''
-    local primary_key stored_row where_index=-1 where_type='' col_index
+    local primary_key stored_row where_index=-1 where_type='' col_index match_status
     local -a column_order=() empty_cols=() display_headers=() projected_indices=()
     local -a row_cells=() display_rows=()
     local -A column_types=() column_indices=()
@@ -174,7 +169,14 @@ select_from_table() {
         fi
 
         if ((has_where)); then
-            where_matches_value "${row_cells[where_index]}" "$where_op" "$where_val" "$where_type" || continue
+            match_status=0
+            where_matches_value "${row_cells[where_index]}" "$where_op" "$where_val" "$where_type" || match_status=$?
+            if ((match_status == 2)); then
+                log_error "Failed to evaluate WHERE filter for table: $table_name"
+                return 1
+            elif ((match_status != 0)); then
+                continue
+            fi
         fi
 
         for col_index in "${projected_indices[@]}"; do
@@ -194,20 +196,66 @@ select_from_table() {
     print_table display_headers display_rows
 }
 
+# Delete by primary key, or by a WHERE clause. An omitted selector is a usage
+# error; deleting every row requires the explicit delete_all_rows entry point.
 delete_from_table() {
+    case "$#" in
+        2)
+            _delete_rows "$1" 'pk' "$2"
+            ;;
+        4)
+            _delete_rows "$1" 'where' "$2" "$3" "$4"
+            ;;
+        *)
+            log_error 'Usage: delete_from_table TABLE_NAME PRIMARY_KEY_VALUE | delete_from_table TABLE_NAME WHERE_COL WHERE_OP WHERE_VAL'
+            return 2
+            ;;
+    esac
+}
+
+delete_all_rows() {
+    if (($# != 1)); then
+        log_error 'Usage: delete_all_rows TABLE_NAME'
+        return 2
+    fi
+
+    _delete_rows "$1" 'all'
+}
+
+_delete_rows() {
     local table_name="${1-}"
-    local mode='' key_value='' where_col='' where_op='' where_val=''
+    local mode="${2-}"
+    local key_value='' where_col='' where_op='' where_val=''
     local primary_key primary_key_index key_type table_path temp_file stored_row
-    local where_index=-1 where_type='' is_match=0 match_count=0
+    local where_index=-1 where_type='' is_match=0 match_count=0 match_status=0
     local -a column_order=() row_cells=()
     local -A column_types=() column_indices=()
 
-    case "$#" in
-        1) mode='all' ;;
-        2) mode='pk'; key_value="$2" ;;
-        4) mode='where'; where_col="$2"; where_op="$3"; where_val="$4" ;;
+    case "$mode" in
+        all)
+            if (($# != 2)); then
+                log_error 'Internal error: delete-all received unexpected arguments'
+                return 2
+            fi
+            ;;
+        pk)
+            if (($# != 3)); then
+                log_error 'Internal error: delete-by-key received unexpected arguments'
+                return 2
+            fi
+            key_value="$3"
+            ;;
+        where)
+            if (($# != 5)); then
+                log_error 'Internal error: delete-by-filter received unexpected arguments'
+                return 2
+            fi
+            where_col="$3"
+            where_op="$4"
+            where_val="$5"
+            ;;
         *)
-            log_error 'Usage: delete_from_table TABLE_NAME [PRIMARY_KEY_VALUE | WHERE_COL WHERE_OP WHERE_VAL]'
+            log_error "Internal error: unsupported delete mode: $mode"
             return 2
             ;;
     esac
@@ -241,21 +289,24 @@ delete_from_table() {
         fi
 
         is_match=0
-        case "$mode" in
-            all)
+        if [[ "$mode" == 'all' ]]; then
+            is_match=1
+        else
+            match_status=0
+            if [[ "$mode" == 'pk' ]]; then
+                where_matches_value "${row_cells[primary_key_index]}" '=' "$key_value" "$key_type" || match_status=$?
+            else
+                where_matches_value "${row_cells[where_index]}" "$where_op" "$where_val" "$where_type" || match_status=$?
+            fi
+
+            if ((match_status == 2)); then
+                rm -f -- "$temp_file"
+                log_error "Failed to evaluate deletion filter for table: $table_name"
+                return 1
+            elif ((match_status == 0)); then
                 is_match=1
-                ;;
-            pk)
-                if where_matches_value "${row_cells[primary_key_index]}" '=' "$key_value" "$key_type"; then
-                    is_match=1
-                fi
-                ;;
-            where)
-                if where_matches_value "${row_cells[where_index]}" "$where_op" "$where_val" "$where_type"; then
-                    is_match=1
-                fi
-                ;;
-        esac
+            fi
+        fi
 
         if ((is_match)); then
             ((match_count += 1))
@@ -293,34 +344,68 @@ delete_from_table() {
     fi
 }
 
+# Update by primary key, or by a WHERE clause. An omitted selector is a usage
+# error; updating every row requires the explicit update_all_rows entry point.
 update_table() {
-    local table_name="${1-}"
-    local mode='' key_value='' changes_name='' where_col='' where_op='' where_val=''
-    local primary_key column_name primary_key_index key_type
-    local where_index=-1 where_type='' is_match=0
-    local table_path temp_file stored_row updated_key match_count=0
-    local -a column_order=() row_cells=() seen_keys=()
-    local -A column_types=() column_indices=()
-
     case "$#" in
-        2)
-            mode='all'
-            changes_name="$2"
-            ;;
         3)
-            mode='pk'
-            key_value="$2"
-            changes_name="$3"
+            _update_rows "$1" 'pk' "$3" "$2"
             ;;
         5)
-            mode='where'
-            changes_name="$2"
-            where_col="$3"
-            where_op="$4"
-            where_val="$5"
+            _update_rows "$1" 'where' "$2" "$3" "$4" "$5"
             ;;
         *)
-            log_error 'Usage: update_table TABLE_NAME [PRIMARY_KEY_VALUE] CHANGES_ARRAY [WHERE_COL WHERE_OP WHERE_VAL]'
+            log_error 'Usage: update_table TABLE_NAME PRIMARY_KEY_VALUE CHANGES_ARRAY | update_table TABLE_NAME CHANGES_ARRAY WHERE_COL WHERE_OP WHERE_VAL'
+            return 2
+            ;;
+    esac
+}
+
+update_all_rows() {
+    if (($# != 2)); then
+        log_error 'Usage: update_all_rows TABLE_NAME CHANGES_ASSOCIATIVE_ARRAY'
+        return 2
+    fi
+
+    _update_rows "$1" 'all' "$2"
+}
+
+_update_rows() {
+    local table_name="${1-}"
+    local mode="${2-}"
+    local changes_name="${3-}"
+    local key_value='' where_col='' where_op='' where_val=''
+    local primary_key column_name primary_key_index key_type canonical_key
+    local where_index=-1 where_type='' is_match=0 match_status=0
+    local table_path temp_file stored_row updated_key match_count=0
+    local -a column_order=() row_cells=()
+    local -A column_types=() column_indices=() seen_keys=()
+
+    case "$mode" in
+        all)
+            if (($# != 3)); then
+                log_error 'Internal error: update-all received unexpected arguments'
+                return 2
+            fi
+            ;;
+        pk)
+            if (($# != 4)); then
+                log_error 'Internal error: update-by-key received unexpected arguments'
+                return 2
+            fi
+            key_value="$4"
+            ;;
+        where)
+            if (($# != 6)); then
+                log_error 'Internal error: update-by-filter received unexpected arguments'
+                return 2
+            fi
+            where_col="$4"
+            where_op="$5"
+            where_val="$6"
+            ;;
+        *)
+            log_error "Internal error: unsupported update mode: $mode"
             return 2
             ;;
     esac
@@ -372,21 +457,24 @@ update_table() {
         fi
 
         is_match=0
-        case "$mode" in
-            all)
+        if [[ "$mode" == 'all' ]]; then
+            is_match=1
+        else
+            match_status=0
+            if [[ "$mode" == 'pk' ]]; then
+                where_matches_value "${row_cells[primary_key_index]}" '=' "$key_value" "$key_type" || match_status=$?
+            else
+                where_matches_value "${row_cells[where_index]}" "$where_op" "$where_val" "$where_type" || match_status=$?
+            fi
+
+            if ((match_status == 2)); then
+                rm -f -- "$temp_file"
+                log_error "Failed to evaluate update filter for table: $table_name"
+                return 1
+            elif ((match_status == 0)); then
                 is_match=1
-                ;;
-            pk)
-                if where_matches_value "${row_cells[primary_key_index]}" '=' "$key_value" "$key_type"; then
-                    is_match=1
-                fi
-                ;;
-            where)
-                if where_matches_value "${row_cells[where_index]}" "$where_op" "$where_val" "$where_type"; then
-                    is_match=1
-                fi
-                ;;
-        esac
+            fi
+        fi
 
         if ((is_match)); then
             ((match_count += 1))
@@ -405,12 +493,18 @@ update_table() {
             rm -f -- "$temp_file"
             log_error 'Primary-key values cannot be empty'
             return 1
-        elif _contains_matching_key "$updated_key" seen_keys "$key_type"; then
+        fi
+        if ! where_canonicalize_value "$updated_key" "$key_type" canonical_key; then
+            rm -f -- "$temp_file"
+            log_error "Invalid primary-key value in table: $table_name"
+            return 1
+        fi
+        if [[ -n "${seen_keys["$canonical_key"]+_}" ]]; then
             rm -f -- "$temp_file"
             log_error "Duplicate primary-key value for column: $primary_key"
             return 1
         fi
-        seen_keys+=("$updated_key")
+        seen_keys["$canonical_key"]=1
 
         if ! row_join row_cells stored_row || ! printf '%s\n' "$stored_row" >> "$temp_file"; then
             rm -f -- "$temp_file"
