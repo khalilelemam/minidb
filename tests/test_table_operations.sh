@@ -186,6 +186,43 @@ delete_from_table text_keys 'a\nb'
     fail 'literal backslash-n primary key could not be targeted'
 drop_table text_keys
 
+# Equality on the primary key must not bulk-delete rows whose stored keys collide.
+declare -A dup_types=([id]=int [label]=string)
+declare -a dup_order=(id label)
+create_table dup_keys dup_types dup_order id
+printf '1|first\n01|second\n' > "$current_db/dup_keys"
+if delete_from_table dup_keys id '=' 1 >/dev/null 2>&1; then
+    fail 'equality delete removed multiple rows with colliding primary keys'
+fi
+[[ "$(wc -l < "$current_db/dup_keys")" -eq 2 ]] ||
+    fail 'equality delete modified a table with colliding primary keys'
+drop_table dup_keys
+
+# A table that cannot be opened must fail instead of reporting an empty result.
+create_table ghost_table dup_types dup_order id
+printf '1|row\n' > "$current_db/ghost_table"
+real_row_require_table_file="$(declare -f row_require_table_file)"
+rm -f -- "$current_db/ghost_table"
+# Simulate a file that disappears between the existence check and the loop open.
+row_require_table_file() { return 0; }
+if select_from_table ghost_table >/dev/null 2>&1; then
+    fail 'select_from_table reported success when the table could not be opened'
+fi
+if delete_all_rows ghost_table >/dev/null 2>&1; then
+    fail 'delete_all_rows reported success when the table could not be opened'
+fi
+declare -A ghost_changes=([label]=changed)
+if update_all_rows ghost_table ghost_changes >/dev/null 2>&1; then
+    fail 'update_all_rows reported success when the table could not be opened'
+fi
+if compgen -G "$current_db/.delete.*" >/dev/null ||
+   compgen -G "$current_db/.update.*" >/dev/null; then
+    fail 'failed mutations left temporary files behind after an open error'
+fi
+eval "$real_row_require_table_file"
+printf '1|row\n' > "$current_db/ghost_table"
+drop_table ghost_table
+
 cli_output="$(
     printf '3\ndefault\n3\ncli_records\nid\nint\nvalue\nstring\n\nid\n4\ncli_records\n8\nfrom-cli\ny\n9\nsecond-row\nn\n5\ncli_records\n\n\n7\ncli_records\nid\n=\n8\nvalue\nupdated\n\ny\n5\ncli_records\nvalue\nid\n=\n8\n6\ncli_records\nid\n=\n9\ny\n5\ncli_records\n\n\n2\ncli_records\n7\ncli_records\n\nvalue\nblocked\n\nn\n5\ncli_records\n\n\n8\ncli_records\nn\n8\ncli_records\ny\n9\n5\n' |
         NO_COLOR=1 bash "$TEST_ROOT/project/minidb" 2>&1

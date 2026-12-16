@@ -182,7 +182,10 @@ select_from_table() {
         for col_index in "${projected_indices[@]}"; do
             display_rows+=("${row_cells[col_index]}")
         done
-    done < "$current_db/$table_name"
+    done < "$current_db/$table_name" || {
+        log_error "Failed to read table: $table_name"
+        return 1
+    }
 
     if ((${#display_rows[@]} == 0)); then
         if ((has_where)); then
@@ -323,7 +326,20 @@ _delete_rows() {
             log_error "Failed to prepare deletion for table: $table_name"
             return 1
         fi
-    done < "$table_path"
+    done < "$table_path" || {
+        rm -f -- "$temp_file"
+        log_error "Failed to read table: $table_name"
+        return 1
+    }
+
+    # Equality on the primary key must never bulk-mutate a table whose stored
+    # keys collide under typed comparison (for example legacy 1 and 01 rows).
+    if [[ "$mode" == 'where' && "$where_col" == "$primary_key" && "$where_op" == '=' ]] &&
+        ((match_count > 1)); then
+        rm -f -- "$temp_file"
+        log_error "Multiple rows share the primary-key value '$where_val' in table: $table_name"
+        return 1
+    fi
 
     if ((match_count == 0)); then
         rm -f -- "$temp_file"
@@ -511,7 +527,20 @@ _update_rows() {
             log_error "Failed to prepare update for table: $table_name"
             return 1
         fi
-    done < "$table_path"
+    done < "$table_path" || {
+        rm -f -- "$temp_file"
+        log_error "Failed to read table: $table_name"
+        return 1
+    }
+
+    # Equality on the primary key must never bulk-mutate a table whose stored
+    # keys collide under typed comparison (for example legacy 1 and 01 rows).
+    if [[ "$mode" == 'where' && "$where_col" == "$primary_key" && "$where_op" == '=' ]] &&
+        ((match_count > 1)); then
+        rm -f -- "$temp_file"
+        log_error "Multiple rows share the primary-key value '$where_val' in table: $table_name"
+        return 1
+    fi
 
     if ((match_count == 0)); then
         rm -f -- "$temp_file"
