@@ -33,8 +33,14 @@ validate_boolean() {
 }
 
 validate_string() {
-    # Strings of any content are accepted; row_codec handles escaping delimiters and control chars.
-    return 0
+    local input="${1-}"
+
+    # Rows use a pipe-delimited format without escaping, so these bytes are reserved.
+    if [[ "$input" == *'|'* || "$input" == *$'\t'* ||
+          "$input" == *$'\r'* || "$input" == *$'\n'* ]]; then
+        log_error 'String values cannot contain the reserved row delimiter or line breaks'
+        return 1
+    fi
 }
 
 validate_type() {
