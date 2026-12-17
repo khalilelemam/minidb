@@ -9,7 +9,9 @@ A file-backed database management system implemented in Bash for an ITI Bash Cou
 ## Run
 
 ```bash
-bash minidb
+bash minidb          # Interactive menu CLI (includes SQL Mode option)
+bash minidb --sql    # Start directly in SQL Mode REPL
+bash minidb -e "SHOW DATABASES;"
 ```
 
 Database directories are stored in `databases/` beside the application script.

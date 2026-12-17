@@ -8,12 +8,14 @@ source "$MINIDB_ROOT/lib/ui.sh"
 source "$MINIDB_ROOT/src/database.sh"
 source "$MINIDB_ROOT/src/database_cli.sh"
 source "$MINIDB_ROOT/src/table_cli.sh"
+source "$MINIDB_ROOT/src/sql.sh"
 
 declare -r MAIN_MENU=(
     "List Databases"
     "Create Database"
     "Connect To Database"
     "Drop Database"
+    "SQL Mode"
     "Exit"
 )
 
@@ -28,6 +30,15 @@ declare -r TABLE_MENU=(
     "Drop Table"
     "Back to Main Menu"
 )
+
+_print_usage() {
+    printf '%s\n' \
+        'Usage: minidb [--sql | -e SQL_TEXT | --help]' \
+        '  (no args)    Launch interactive menu interface' \
+        '  --sql, -s    Launch interactive SQL mode directly' \
+        '  -e SQL_TEXT  Execute SQL statements and exit' \
+        '  --help, -h   Show this help message'
+}
 
 table_menu() {
     local choice
@@ -54,6 +65,40 @@ table_menu() {
 main() {
     local choice
 
+    if (($# > 0)); then
+        case "$1" in
+            --help|-h)
+                _print_usage
+                return 0
+                ;;
+            --sql|-s)
+                if (($# > 1)); then
+                    log_error "Unexpected argument: $2"
+                    return 2
+                fi
+                initialize_storage || return 1
+                ui_print_banner
+                log_info "Connected database: $connect_db_name"
+                sql_repl
+                return $?
+                ;;
+            -e)
+                if (($# != 2)); then
+                    log_error 'Usage: minidb -e SQL_TEXT'
+                    return 2
+                fi
+                initialize_storage || return 1
+                sql_execute_script "$2"
+                return $?
+                ;;
+            *)
+                log_error "Unknown option: $1"
+                _print_usage >&2
+                return 2
+                ;;
+        esac
+    fi
+
     initialize_storage || return 1
     ui_print_banner
     log_info "Connected database: $connect_db_name"
@@ -67,7 +112,8 @@ main() {
             2) create_database_form ;;
             3) connect_database_form && table_menu ;;
             4) drop_database_form ;;
-            5)
+            5) sql_repl ;;
+            6)
                 log_info 'Exiting MiniDB.'
                 return 0
                 ;;

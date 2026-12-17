@@ -224,7 +224,7 @@ printf '1|row\n' > "$current_db/ghost_table"
 drop_table ghost_table
 
 cli_output="$(
-    printf '3\ndefault\n3\ncli_records\nid\nint\nvalue\nstring\n\nid\n4\ncli_records\n8\nfrom-cli\ny\n9\nsecond-row\nn\n5\ncli_records\n\n\n7\ncli_records\nid\n=\n8\nvalue\nupdated\n\ny\n5\ncli_records\nvalue\nid\n=\n8\n6\ncli_records\nid\n=\n9\ny\n5\ncli_records\n\n\n2\ncli_records\n7\ncli_records\n\nvalue\nblocked\n\nn\n5\ncli_records\n\n\n8\ncli_records\nn\n8\ncli_records\ny\n9\n5\n' |
+    printf '3\ndefault\n3\ncli_records\nid\nint\nvalue\nstring\n\nid\n4\ncli_records\n8\nfrom-cli\ny\n9\nsecond-row\nn\n5\ncli_records\n\n\n7\ncli_records\nid\n=\n8\nvalue\nupdated\n\ny\n5\ncli_records\nvalue\nid\n=\n8\n6\ncli_records\nid\n=\n9\ny\n5\ncli_records\n\n\n2\ncli_records\n7\ncli_records\n\nvalue\nblocked\n\nn\n5\ncli_records\n\n\n8\ncli_records\nn\n8\ncli_records\ny\n9\n6\n' |
         NO_COLOR=1 bash "$TEST_ROOT/project/minidb" 2>&1
 )"
 [[ "$cli_output" == *'[SUCCESS] Table created: cli_records'* ]] ||
