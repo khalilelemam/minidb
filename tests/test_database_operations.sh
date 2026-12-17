@@ -22,9 +22,10 @@ initialize_storage
     fail 'initialize_storage did not create default database'
 
 if create_database '' >/dev/null 2>&1 || create_database '1invalid' >/dev/null 2>&1 ||
-   create_database 'bad-name' >/dev/null 2>&1; then
+   create_database 'bad-name' >/dev/null 2>&1 || create_database 'select' >/dev/null 2>&1; then
     fail 'create_database accepted an invalid database name'
 fi
+[[ ! -e "$BASE_PATH/select" ]] || fail 'create_database created a reserved-name database'
 
 create_database app_db
 [[ -d "$BASE_PATH/app_db" && -f "$BASE_PATH/app_db/.metadata" ]] ||
@@ -61,7 +62,7 @@ drop_database app_db
     fail 'dropping connected database did not fall back to default'
 
 cli_output="$(
-    printf '2\ncli_db\n1\n3\ncli_db\n9\n4\ncli_db\nn\n4\ncli_db\ny\n5\n' |
+    printf '2\ncli_db\n1\n3\ncli_db\n9\n4\ncli_db\nn\n4\ncli_db\ny\n6\n' |
         NO_COLOR=1 bash "$TEST_ROOT/project/minidb" 2>&1
 )"
 [[ "$cli_output" == *'[SUCCESS] Database created: cli_db'* ]] ||
@@ -74,5 +75,12 @@ cli_output="$(
     fail 'CLI did not drop database after confirmation'
 [[ ! -e "$TEST_ROOT/project/databases/cli_db" ]] ||
     fail 'CLI drop left database directory behind'
+
+reserved_cli_output="$(
+    printf '2\nselect\n6\n' |
+        NO_COLOR=1 bash "$TEST_ROOT/project/minidb" 2>&1
+)"
+[[ "$reserved_cli_output" == *'Reserved SQL keyword'* && ! -e "$TEST_ROOT/project/databases/select" ]] ||
+    fail 'menu mode allowed a reserved database name'
 
 printf 'Database operation tests passed.\n'

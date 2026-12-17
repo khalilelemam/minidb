@@ -14,5 +14,6 @@ printf 'Running unit and integration tests...\n'
 bash "$PROJECT_ROOT/tests/test_validation_and_ui.sh"
 bash "$PROJECT_ROOT/tests/test_database_operations.sh"
 bash "$PROJECT_ROOT/tests/test_table_operations.sh"
+bash "$PROJECT_ROOT/tests/test_sql.sh"
 
 printf 'All MiniDB tests passed.\n'

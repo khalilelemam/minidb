@@ -159,7 +159,7 @@ create_table_form() {
         log_warn 'Table creation cancelled.'
         return 0
     fi
-    schema_validate_table_name "$table_name" || return 1
+    schema_validate_new_table_name "$table_name" || return 1
 
     while true; do
         if ! ui_read_prompt 'Column name (empty to finish):' column_name; then
@@ -175,7 +175,7 @@ create_table_form() {
             break
         fi
 
-        schema_validate_column_name "$column_name" || continue
+        schema_validate_new_column_name "$column_name" || continue
 
         for existing_column in "${column_order[@]}"; do
             if [[ "$existing_column" == "$column_name" ]]; then

@@ -11,6 +11,10 @@ source "$MINIDB_ROOT/lib/validation.sh"
 
 declare -r BASE_PATH="$MINIDB_ROOT/databases"
 connect_db_name="default"
+# Set when storage silently falls back to default because the active database
+# was dropped. SQL Mode checks this so the fallback is not treated as a target
+# the user explicitly selected.
+db_selection_fallback=0
 export current_db="$BASE_PATH/$connect_db_name"
 
 initialize_storage() {
@@ -45,7 +49,7 @@ print_databases() {
 create_database() {
     local db_name="${1-}"
 
-    if ! _validate_database_name "$db_name"; then
+    if ! validate_new_identifier "$db_name" "Database"; then
         return 1
     elif _database_exists "$db_name"; then
         log_warn "Database already exists: $db_name"
@@ -81,6 +85,7 @@ drop_database() {
     if [[ "$connect_db_name" == "$db_name" ]]; then
         connect_db_name="default"
         current_db="$BASE_PATH/default"
+        db_selection_fallback=1
         log_info 'Disconnected from dropped database; connected to default.'
     fi
 
@@ -99,6 +104,7 @@ connect_database() {
 
     connect_db_name="$db_name"
     current_db="$BASE_PATH/$db_name"
+    db_selection_fallback=0
     log_success "Connected to database: $db_name"
 }
 

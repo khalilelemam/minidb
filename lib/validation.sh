@@ -22,6 +22,39 @@ validate_identifier() {
     fi
 }
 
+# Return 0 when WORD is a keyword in MiniDB's SQL grammar. The list lives here
+# so SQL parsing and menu creation reject the same names.
+is_reserved_keyword() {
+    local word="${1-}"
+
+    case "${word^^}" in
+        SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|DROP)
+            return 0
+            ;;
+        TABLE|DATABASE|DATABASES|TABLES|SHOW|USE|DESCRIBE|DESC|PRIMARY|KEY)
+            return 0
+            ;;
+        HELP|EXIT|QUIT)
+            return 0
+            ;;
+    esac
+    return 1
+}
+
+# Validate a name for a newly created object. Lookups keep using
+# validate_identifier so objects created before reserved-word enforcement remain
+# reachable from the menu.
+validate_new_identifier() {
+    local value="${1-}"
+    local label="${2:-Identifier}"
+
+    validate_identifier "$value" "$label" || return 1
+    if is_reserved_keyword "$value"; then
+        log_error "Reserved SQL keyword cannot be used as a $label name: $value"
+        return 1
+    fi
+}
+
 validate_var_name() {
     local var_name="${1-}"
     local label="${2:-Variable}"

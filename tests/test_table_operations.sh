@@ -32,6 +32,19 @@ get_table_schema people loaded_types loaded_order local_primary_key
 [[ "${loaded_types[name]}" == string && "$local_primary_key" == id ]] ||
     fail 'schema types or primary key were not loaded'
 
+# Menu/storage creation rejects SQL keywords as table or column names, while
+# existing objects remain addressable through syntax-only lookups.
+if create_table select column_types column_order id >/dev/null 2>&1; then
+    fail 'create_table accepted a reserved table name'
+fi
+declare -A reserved_column_types=([select]=int)
+declare -a reserved_column_order=(select)
+if create_table bad_columns reserved_column_types reserved_column_order select >/dev/null 2>&1; then
+    fail 'create_table accepted a reserved column name'
+fi
+[[ ! -e "$current_db/select" && ! -e "$current_db/bad_columns" ]] ||
+    fail 'rejected reserved-name table left storage behind'
+
 declare -A values=([id]=1 [name]='Alice Smith' [active]=TRUE)
 insert_into_table people values
 if insert_into_table people values >/dev/null 2>&1; then
@@ -224,7 +237,7 @@ printf '1|row\n' > "$current_db/ghost_table"
 drop_table ghost_table
 
 cli_output="$(
-    printf '3\ndefault\n3\ncli_records\nid\nint\nvalue\nstring\n\nid\n4\ncli_records\n8\nfrom-cli\ny\n9\nsecond-row\nn\n5\ncli_records\n\n\n7\ncli_records\nid\n=\n8\nvalue\nupdated\n\ny\n5\ncli_records\nvalue\nid\n=\n8\n6\ncli_records\nid\n=\n9\ny\n5\ncli_records\n\n\n2\ncli_records\n7\ncli_records\n\nvalue\nblocked\n\nn\n5\ncli_records\n\n\n8\ncli_records\nn\n8\ncli_records\ny\n9\n5\n' |
+    printf '3\ndefault\n3\ncli_records\nid\nint\nvalue\nstring\n\nid\n4\ncli_records\n8\nfrom-cli\ny\n9\nsecond-row\nn\n5\ncli_records\n\n\n7\ncli_records\nid\n=\n8\nvalue\nupdated\n\ny\n5\ncli_records\nvalue\nid\n=\n8\n6\ncli_records\nid\n=\n9\ny\n5\ncli_records\n\n\n2\ncli_records\n7\ncli_records\n\nvalue\nblocked\n\nn\n5\ncli_records\n\n\n8\ncli_records\nn\n8\ncli_records\ny\n9\n6\n' |
         NO_COLOR=1 bash "$TEST_ROOT/project/minidb" 2>&1
 )"
 [[ "$cli_output" == *'[SUCCESS] Table created: cli_records'* ]] ||

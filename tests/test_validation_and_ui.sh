@@ -24,6 +24,22 @@ if validate_identifier '' 'Table' >/dev/null 2>&1 ||
     fail 'validate_identifier accepted invalid identifier'
 fi
 
+# New objects reject SQL keywords while syntax-only lookups stay compatible
+# with objects created before reserved-word enforcement.
+validate_new_identifier 'valid_new_name' 'Table'
+if validate_new_identifier 'select' 'Table' >/dev/null 2>&1 ||
+   validate_new_identifier 'From' 'Column' >/dev/null 2>&1 ||
+   validate_new_identifier '' 'Table' >/dev/null 2>&1; then
+    fail 'validate_new_identifier accepted a reserved or invalid identifier'
+fi
+reserved_err="$(NO_COLOR=1 validate_new_identifier 'SELECT' 'Table' 2>&1 || true)"
+[[ "$reserved_err" == *'Reserved SQL keyword'* && "$reserved_err" == *'SELECT'* ]] ||
+    fail 'validate_new_identifier did not explain reserved-keyword rejection'
+validate_identifier 'select' 'Table'
+is_reserved_keyword 'select' && is_reserved_keyword 'PRIMARY' &&
+    ! is_reserved_keyword 'users' ||
+    fail 'is_reserved_keyword misclassified a word'
+
 declare -A assoc_sample=([k]=v)
 declare -a indexed_sample=(a b)
 scalar_sample='hello'
