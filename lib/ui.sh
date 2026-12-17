@@ -116,19 +116,37 @@ ui_read_prompt() {
     local _urp_prompt="$1"
     local _urp_output_name="$2"
     local _urp_formatted _urp_reply
+    local _urp_editable=0
 
     validate_var_name "$_urp_output_name" "Prompt output" || return 2
 
     local -n _ui_output_ref="$_urp_output_name"
-    if term_supports_color 0; then
-        printf -v _urp_formatted '\033[1;36m%s\033[0m ' "$_urp_prompt"
+    if [[ -t 0 ]]; then
+        _urp_editable=1
+    fi
+
+    if term_supports_color 2; then
+        if ((_urp_editable)); then
+            # Readline recognizes \001/\002 as zero-width prompt markers; wrap
+            # ANSI escapes in them so cursor movement and redraws stay aligned.
+            printf -v _urp_formatted $'\001\033[0m\033[1;36m\002%s\001\033[0m\002 ' "$_urp_prompt"
+        else
+            printf -v _urp_formatted $'\033[0m\033[1;36m%s\033[0m ' "$_urp_prompt"
+        fi
     else
         _urp_formatted="$_urp_prompt "
     fi
 
-    if ! IFS= read -r -p "$_urp_formatted" _urp_reply; then
-        printf '\n'
-        return 1
+    if ((_urp_editable)); then
+        if ! IFS= read -r -e -p "$_urp_formatted" _urp_reply; then
+            printf '\n'
+            return 1
+        fi
+    else
+        if ! IFS= read -r -p "$_urp_formatted" _urp_reply; then
+            printf '\n'
+            return 1
+        fi
     fi
     _ui_output_ref="$_urp_reply"
 }
