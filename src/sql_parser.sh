@@ -14,7 +14,7 @@ source "$MINIDB_ROOT/lib/validation.sh"
 #   _sql_count  : number of active tokens
 # Bash dynamic scoping exposes these caller-local variables to parser helpers.
 
-_sql_parse_is_keyword() {
+sql_parse_is_keyword() {
     local _spik_idx="$1"
     local _spik_keyword="$2"
 
@@ -22,11 +22,11 @@ _sql_parse_is_keyword() {
         [[ "${_sql_kinds[_spik_idx]}" == 'WORD' && "${_sql_tokens[_spik_idx]^^}" == "$_spik_keyword" ]]
 }
 
-_sql_parse_expect_keyword() {
+sql_parse_expect_keyword() {
     local _spek_idx="$1"
     local _spek_keyword="$2"
 
-    if ! _sql_parse_is_keyword "$_spek_idx" "$_spek_keyword"; then
+    if ! sql_parse_is_keyword "$_spek_idx" "$_spek_keyword"; then
         if ((_spek_idx < _sql_count)); then
             log_error "Expected SQL keyword '$_spek_keyword' near '${_sql_tokens[_spek_idx]}'"
         else
@@ -36,7 +36,7 @@ _sql_parse_expect_keyword() {
     fi
 }
 
-_sql_parse_expect_punct() {
+sql_parse_expect_punct() {
     local _sepu_idx="$1"
     local _sepu_punct="$2"
 
@@ -51,7 +51,7 @@ _sql_parse_expect_punct() {
     fi
 }
 
-_sql_parse_expect_identifier() {
+sql_parse_expect_identifier() {
     local _sepi_idx="$1"
     local _sepi_label="$2"
     local _sepi_out_name="$3"
@@ -80,7 +80,7 @@ _sql_parse_expect_identifier() {
 
 # Parse a literal in value position: quoted string, numeric literal, or
 # case-insensitive boolean. Output kind is string, number, or boolean.
-_sql_parse_expect_value() {
+sql_parse_expect_value() {
     local _spev_idx="$1"
     local _spev_out_value_name="$2"
     local _spev_out_kind_name="$3"
@@ -128,7 +128,7 @@ _sql_parse_expect_value() {
     esac
 }
 
-_sql_parse_expect_end() {
+sql_parse_expect_end() {
     local _spee_idx="$1"
 
     if ((_spee_idx < _sql_count)); then
@@ -137,9 +137,9 @@ _sql_parse_expect_end() {
     fi
 }
 
-_sql_parse_where_clause() {
+sql_parse_where_clause() {
     if (($# != 7)); then
-        log_error 'Usage: _sql_parse_where_clause INDEX OUT_HAS WHERE_COL WHERE_OP WHERE_VAL WHERE_KIND OUT_NEXT'
+        log_error 'Usage: sql_parse_where_clause INDEX OUT_HAS WHERE_COL WHERE_OP WHERE_VAL WHERE_KIND OUT_NEXT'
         return 2
     fi
 
@@ -177,10 +177,10 @@ _sql_parse_where_clause() {
         return 0
     fi
 
-    _sql_parse_expect_keyword "$_spw_idx" 'WHERE' || return 1
+    sql_parse_expect_keyword "$_spw_idx" 'WHERE' || return 1
     ((_spw_idx += 1))
 
-    _sql_parse_expect_identifier "$_spw_idx" 'Column' _spw_col || return 1
+    sql_parse_expect_identifier "$_spw_idx" 'Column' _spw_col || return 1
     ((_spw_idx += 1))
 
     if ((_spw_idx >= _sql_count)) || [[ "${_sql_kinds[_spw_idx]}" != 'OP' ]]; then
@@ -190,7 +190,7 @@ _sql_parse_where_clause() {
     _spw_op="${_sql_tokens[_spw_idx]}"
     ((_spw_idx += 1))
 
-    _sql_parse_expect_value "$_spw_idx" _spw_val _spw_kind || return 1
+    sql_parse_expect_value "$_spw_idx" _spw_val _spw_kind || return 1
     ((_spw_idx += 1))
 
     _spw_has_ref=1

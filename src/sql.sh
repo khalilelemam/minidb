@@ -40,18 +40,18 @@ sql_execute() {
     first_keyword="${_sql_tokens[0]^^}"
     case "$first_keyword" in
         HELP)
-            _sql_parse_expect_end 1 || return 1
+            sql_parse_expect_end 1 || return 1
             sql_print_help
             ;;
-        SHOW)         _sql_exec_show ;;
-        USE)          _sql_exec_use ;;
-        DESCRIBE|DESC) _sql_exec_describe ;;
-        CREATE)       _sql_exec_create ;;
-        DROP)         _sql_exec_drop ;;
-        INSERT)       _sql_exec_insert ;;
-        SELECT)       _sql_exec_select ;;
-        UPDATE)       _sql_exec_update ;;
-        DELETE)       _sql_exec_delete ;;
+        SHOW)         sql_exec_show ;;
+        USE)          sql_exec_use ;;
+        DESCRIBE|DESC) sql_exec_describe ;;
+        CREATE)       sql_exec_create ;;
+        DROP)         sql_exec_drop ;;
+        INSERT)       sql_exec_insert ;;
+        SELECT)       sql_exec_select ;;
+        UPDATE)       sql_exec_update ;;
+        DELETE)       sql_exec_delete ;;
         *)
             log_error "Unsupported SQL command: ${_sql_tokens[0]}"
             return 1
