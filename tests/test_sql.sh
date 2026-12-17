@@ -303,6 +303,20 @@ if sql_execute_script "USE missing_guard_db; INSERT INTO guard VALUES (2, 'leak'
 fi
 [[ "$(wc -l < "$current_db/guard")" -eq 1 ]] ||
     fail 'failed USE allowed a write to the stale database target'
+# Parser-rejected USE attempts must invalidate the target too, not only
+# connection failures. Restore a verified target before each case.
+sql_execute 'USE guard_a;' >/dev/null
+if sql_execute_script "USE select; INSERT INTO guard VALUES (2, 'leak');" >/dev/null 2>&1; then
+    fail 'script with a reserved USE name returned success'
+fi
+[[ "$(wc -l < "$current_db/guard")" -eq 1 ]] ||
+    fail 'reserved-name USE allowed a write to the stale database target'
+sql_execute 'USE guard_a;' >/dev/null
+if sql_execute_script "USE guard_a extra; INSERT INTO guard VALUES (2, 'leak');" >/dev/null 2>&1; then
+    fail 'script with trailing tokens after USE returned success'
+fi
+[[ "$(wc -l < "$current_db/guard")" -eq 1 ]] ||
+    fail 'USE with trailing tokens allowed a write to the stale database target'
 sql_execute 'USE guard_a;' >/dev/null
 [[ "$(NO_COLOR=1 sql_execute 'SELECT * FROM guard;')" == *'(1 row)'* ]] ||
     fail 'explicit USE did not restore the verified target'
@@ -327,6 +341,19 @@ sql_execute 'USE default;' >/dev/null
 [[ "$(NO_COLOR=1 sql_execute 'SELECT * FROM default_guard;')" == *'(1 row)'* ]] ||
     fail 'explicit USE default did not restore the target after an active drop'
 sql_execute 'DROP TABLE default_guard;' >/dev/null
+
+# A menu-style drop calls drop_database directly. SQL must notice the implicit
+# fallback when it is used again in the same process.
+sql_execute 'CREATE DATABASE menu_drop;' >/dev/null
+sql_execute 'USE menu_drop;' >/dev/null
+sql_execute 'CREATE TABLE menu_guard (id int PRIMARY KEY);' >/dev/null
+drop_database menu_drop >/dev/null
+if sql_execute 'CREATE TABLE should_not_exist (id int PRIMARY KEY);' >/dev/null 2>&1; then
+    fail 'menu-style active drop left the SQL target verified'
+fi
+[[ ! -e "$BASE_PATH/default/should_not_exist" ]] ||
+    fail 'menu-style active drop allowed a write to implicit default'
+sql_execute 'USE default;' >/dev/null
 
 sql_execute 'USE default;' >/dev/null
 sql_execute 'DROP DATABASE edge_db;' >/dev/null

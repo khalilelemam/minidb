@@ -15,7 +15,9 @@ source "$SQL_COMMANDS_DIR/sql_parser.sh"
 # A failed USE leaves the previous database selected, and dropping the active
 # database implicitly switches storage to default. SQL tracks whether the
 # target is still verified so later statements cannot write to a stale or
-# implicit database without an explicit successful USE.
+# implicit database without an explicit successful USE. The storage layer also
+# exposes db_selection_fallback for a drop performed outside SQL (for example,
+# from the main menu).
 _sql_target_verified=1
 
 _sql_invalidate_target() {
@@ -24,7 +26,7 @@ _sql_invalidate_target() {
 }
 
 _sql_require_target() {
-    if [[ "${_sql_target_verified:-1}" != '1' ]]; then
+    if [[ "${_sql_target_verified:-1}" != '1' || "${db_selection_fallback:-0}" == '1' ]]; then
         log_error 'No verified database selected; run USE <database> before table commands.'
         return 1
     fi
@@ -96,8 +98,16 @@ sql_exec_show() {
 sql_exec_use() {
     local db_name
 
-    sql_parse_expect_identifier 1 'Database' db_name || return 1
-    sql_parse_expect_end 2 || return 1
+    # Revoke the previous target before parsing, so even a USE rejected by the
+    # parser (missing name, reserved keyword, or trailing tokens) cannot leave
+    # later statements writing to the old database.
+    _sql_target_verified=0
+    if ! sql_parse_expect_identifier 1 'Database' db_name ||
+       ! sql_parse_expect_end 2; then
+        _sql_invalidate_target
+        return 1
+    fi
+
     if connect_database "$db_name"; then
         _sql_target_verified=1
     else
