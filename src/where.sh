@@ -76,7 +76,7 @@ where_canonicalize_value() {
             ;;
         boolean)
             case "$_wcv_val" in
-                true|false|TRUE|FALSE)
+                true | false | TRUE | FALSE)
                     _wcv_out_ref="${_wcv_val,,}"
                     ;;
                 *)
@@ -231,7 +231,7 @@ _where_compare_canonical_values() {
         decimal)
             _where_compare_decimal_values "$_wccv_left" "$_wccv_right" _wccv_cmp || return 1
             ;;
-        boolean|string)
+        boolean | string)
             if [[ "$_wccv_left" == "$_wccv_right" ]]; then
                 _wccv_cmp=0
             elif [[ "$_wccv_left" < "$_wccv_right" ]]; then
@@ -271,7 +271,7 @@ where_validate_clause() {
     fi
 
     case "$where_op" in
-        '='|'!='|'<'|'>'|'<='|'>=') ;;
+        '=' | '!=' | '<' | '>' | '<=' | '>=') ;;
         *)
             log_error "Unsupported WHERE operator: $where_op. Expected one of: =, !=, <, >, <=, >="
             return 1
@@ -303,7 +303,7 @@ where_matches_value() {
     local LC_ALL=C
 
     case "$op" in
-        '='|'!='|'<'|'>'|'<='|'>=') ;;
+        '=' | '!=' | '<' | '>' | '<=' | '>=') ;;
         *)
             log_error "Unsupported WHERE operator: $op"
             return 2
@@ -329,12 +329,12 @@ where_matches_value() {
     fi
 
     case "$op" in
-        '=')  [[ "$comparison" -eq 0 ]] ;;
+        '=') [[ "$comparison" -eq 0 ]] ;;
         '!=') [[ "$comparison" -ne 0 ]] ;;
-        '<')  [[ "$comparison" -lt 0 ]] ;;
-        '>')  [[ "$comparison" -gt 0 ]] ;;
+        '<') [[ "$comparison" -lt 0 ]] ;;
+        '>') [[ "$comparison" -gt 0 ]] ;;
         '<=') [[ "$comparison" -le 0 ]] ;;
         '>=') [[ "$comparison" -ge 0 ]] ;;
-        *)    return 2 ;;
+        *) return 2 ;;
     esac
 }

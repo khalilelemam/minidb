@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC2154
+# Test arrays are passed by name to functions, and shared globals come from sourced modules.
 
 set -Eeuo pipefail
 
@@ -34,12 +36,12 @@ get_table_schema people loaded_types loaded_order local_primary_key
 
 # Menu/storage creation rejects SQL keywords as table or column names, while
 # existing objects remain addressable through syntax-only lookups.
-if create_table select column_types column_order id >/dev/null 2>&1; then
+if create_table select column_types column_order id > /dev/null 2>&1; then
     fail 'create_table accepted a reserved table name'
 fi
 declare -A reserved_column_types=([select]=int)
 declare -a reserved_column_order=(select)
-if create_table bad_columns reserved_column_types reserved_column_order select >/dev/null 2>&1; then
+if create_table bad_columns reserved_column_types reserved_column_order select > /dev/null 2>&1; then
     fail 'create_table accepted a reserved column name'
 fi
 [[ ! -e "$current_db/select" && ! -e "$current_db/bad_columns" ]] ||
@@ -47,13 +49,13 @@ fi
 
 declare -A values=([id]=1 [name]='Alice Smith' [active]=TRUE)
 insert_into_table people values
-if insert_into_table people values >/dev/null 2>&1; then
+if insert_into_table people values > /dev/null 2>&1; then
     fail 'duplicate primary key was accepted'
 fi
 
 # Leading-zero integer key 01 matches existing int primary key 1
 values[id]='01'
-if insert_into_table people values >/dev/null 2>&1; then
+if insert_into_table people values > /dev/null 2>&1; then
     fail 'equivalent int primary key 01 was accepted alongside 1'
 fi
 
@@ -70,7 +72,7 @@ insert_into_table people values
 
 selected_rows="$(select_from_table people)"
 [[ "$selected_rows" == *'Alice Smith'* && "$selected_rows" == *'Ada|Lovelace\\Note'* &&
-   "$selected_rows" == *'(3 rows)'* ]] ||
+    "$selected_rows" == *'(3 rows)'* ]] ||
     fail 'selected rows were not formatted correctly'
 [[ "$(wc -l < "$current_db/people")" -eq 3 ]] ||
     fail 'unexpected row count in table file'
@@ -79,7 +81,7 @@ selected_rows="$(select_from_table people)"
 declare -a proj_cols=(name id)
 projected="$(select_from_table people proj_cols id '>' 1)"
 [[ "$projected" == *'| name'* && "$projected" == *'Ada|Lovelace\\Note'* &&
-   "$projected" != *'Alice Smith'* && "$projected" == *'(2 rows)'* ]] ||
+    "$projected" != *'Alice Smith'* && "$projected" == *'(2 rows)'* ]] ||
     fail 'projected WHERE select output was incorrect'
 
 no_match="$(select_from_table people id '=' 999)"
@@ -92,7 +94,7 @@ update_table people 1 changes
     fail 'update did not change requested fields'
 
 declare -A duplicate_key_change=([id]=1)
-if update_table people 2 duplicate_key_change >/dev/null 2>&1; then
+if update_table people 2 duplicate_key_change > /dev/null 2>&1; then
     fail 'update accepted a duplicate primary key'
 fi
 
@@ -102,7 +104,7 @@ update_table people 1 primary_key_change
     fail 'update did not apply a valid primary-key change'
 
 declare -A invalid_type_change=([active]=maybe)
-if update_table people 4 invalid_type_change >/dev/null 2>&1; then
+if update_table people 4 invalid_type_change > /dev/null 2>&1; then
     fail 'update accepted a value that does not match the column type'
 fi
 [[ "$(select_from_table people)" == *'Alice Updated'* ]] ||
@@ -116,21 +118,21 @@ updated_active="$(select_from_table people active '=' true)"
     fail 'WHERE update did not update all matching rows'
 
 declare -A dup_pk_bulk=([id]=9)
-if update_table people dup_pk_bulk id '<=' 3 >/dev/null 2>&1; then
+if update_table people dup_pk_bulk id '<=' 3 > /dev/null 2>&1; then
     fail 'multi-row PK update should fail duplicate PK check'
 fi
 
 # Omitting a selector must never mean "all rows".
-if update_table people bulk_update >/dev/null 2>&1; then
+if update_table people bulk_update > /dev/null 2>&1; then
     fail 'implicit all-row update was accepted'
 fi
-if delete_from_table people >/dev/null 2>&1; then
+if delete_from_table people > /dev/null 2>&1; then
     fail 'implicit all-row delete was accepted'
 fi
 
 # Delete by PK and by WHERE
 delete_from_table people 2
-if delete_from_table people 999 >/dev/null 2>&1; then
+if delete_from_table people 999 > /dev/null 2>&1; then
     fail 'delete succeeded for a missing primary key'
 fi
 [[ "$(select_from_table people)" == *'(2 rows)'* ]] ||
@@ -146,12 +148,12 @@ description="$(describe_table people)"
     fail 'table description is incomplete'
 
 printf '3|unexpected|extra|fields\n' >> "$current_db/people"
-if select_from_table people >/dev/null 2>&1; then
+if select_from_table people > /dev/null 2>&1; then
     fail 'malformed stored row was accepted'
 fi
 before_rejected_rewrite="$(cat "$current_db/people")"
-if update_table people 3 changes >/dev/null 2>&1 ||
-   delete_from_table people 3 >/dev/null 2>&1; then
+if update_table people 3 changes > /dev/null 2>&1 ||
+    delete_from_table people 3 > /dev/null 2>&1; then
     fail 'rewrite operation accepted malformed stored data'
 fi
 [[ "$(cat "$current_db/people")" == "$before_rejected_rewrite" ]] ||
@@ -171,7 +173,7 @@ insert_into_table bulk_rows bulk_row
 declare -A bulk_all_change=([label]=all-updated)
 update_all_rows bulk_rows bulk_all_change
 [[ "$(select_from_table bulk_rows)" == *'all-updated'* &&
-   "$(select_from_table bulk_rows)" == *'(2 rows)'* ]] ||
+    "$(select_from_table bulk_rows)" == *'(2 rows)'* ]] ||
     fail 'update_all_rows did not update every row'
 delete_all_rows bulk_rows
 [[ "$(select_from_table bulk_rows)" == *'No rows found'* ]] ||
@@ -192,7 +194,7 @@ update_all_rows text_keys text_change
     fail 'update_all_rows failed with control-character primary keys'
 delete_from_table text_keys $'a\nb'
 [[ "$(select_from_table text_keys)" == *'a\\nb'* &&
-   "$(select_from_table text_keys)" == *'(1 row)'* ]] ||
+    "$(select_from_table text_keys)" == *'(1 row)'* ]] ||
     fail 'newline primary key could not be targeted'
 delete_from_table text_keys 'a\nb'
 [[ "$(select_from_table text_keys)" == *'No rows found'* ]] ||
@@ -204,7 +206,7 @@ declare -A dup_types=([id]=int [label]=string)
 declare -a dup_order=(id label)
 create_table dup_keys dup_types dup_order id
 printf '1|first\n01|second\n' > "$current_db/dup_keys"
-if delete_from_table dup_keys id '=' 1 >/dev/null 2>&1; then
+if delete_from_table dup_keys id '=' 1 > /dev/null 2>&1; then
     fail 'equality delete removed multiple rows with colliding primary keys'
 fi
 [[ "$(wc -l < "$current_db/dup_keys")" -eq 2 ]] ||
@@ -218,18 +220,18 @@ real_row_require_table_file="$(declare -f row_require_table_file)"
 rm -f -- "$current_db/ghost_table"
 # Simulate a file that disappears between the existence check and the loop open.
 row_require_table_file() { return 0; }
-if select_from_table ghost_table >/dev/null 2>&1; then
+if select_from_table ghost_table > /dev/null 2>&1; then
     fail 'select_from_table reported success when the table could not be opened'
 fi
-if delete_all_rows ghost_table >/dev/null 2>&1; then
+if delete_all_rows ghost_table > /dev/null 2>&1; then
     fail 'delete_all_rows reported success when the table could not be opened'
 fi
 declare -A ghost_changes=([label]=changed)
-if update_all_rows ghost_table ghost_changes >/dev/null 2>&1; then
+if update_all_rows ghost_table ghost_changes > /dev/null 2>&1; then
     fail 'update_all_rows reported success when the table could not be opened'
 fi
-if compgen -G "$current_db/.delete.*" >/dev/null ||
-   compgen -G "$current_db/.update.*" >/dev/null; then
+if compgen -G "$current_db/.delete.*" > /dev/null ||
+    compgen -G "$current_db/.update.*" > /dev/null; then
     fail 'failed mutations left temporary files behind after an open error'
 fi
 eval "$real_row_require_table_file"
@@ -252,7 +254,7 @@ cli_output="$(
     "$cli_output" == *'(1 row)'* ]] ||
     fail 'CLI did not insert, update, delete, and select rows'
 [[ "$cli_output" == *'Update cancelled; no rows changed.'* &&
-   "$cli_output" != *'blocked'* ]] ||
+    "$cli_output" != *'blocked'* ]] ||
     fail 'CLI did not respect declined all-row update confirmation'
 [[ "$cli_output" == *'Drop cancelled; table was not removed.'* ]] ||
     fail 'CLI did not respect declined drop table confirmation'

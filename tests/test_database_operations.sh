@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
+# Shared globals come from sourced modules.
 
 set -Eeuo pipefail
 
@@ -21,8 +23,8 @@ initialize_storage
 [[ -d "$BASE_PATH/default" && -f "$BASE_PATH/default/.metadata" ]] ||
     fail 'initialize_storage did not create default database'
 
-if create_database '' >/dev/null 2>&1 || create_database '1invalid' >/dev/null 2>&1 ||
-   create_database 'bad-name' >/dev/null 2>&1 || create_database 'select' >/dev/null 2>&1; then
+if create_database '' > /dev/null 2>&1 || create_database '1invalid' > /dev/null 2>&1 ||
+    create_database 'bad-name' > /dev/null 2>&1 || create_database 'select' > /dev/null 2>&1; then
     fail 'create_database accepted an invalid database name'
 fi
 [[ ! -e "$BASE_PATH/select" ]] || fail 'create_database created a reserved-name database'
@@ -31,7 +33,7 @@ create_database app_db
 [[ -d "$BASE_PATH/app_db" && -f "$BASE_PATH/app_db/.metadata" ]] ||
     fail 'create_database did not create directory and metadata'
 
-if create_database app_db >/dev/null 2>&1; then
+if create_database app_db > /dev/null 2>&1; then
     fail 'create_database accepted duplicate database'
 fi
 
@@ -47,11 +49,11 @@ connect_database app_db
 [[ "$connect_db_name" == 'app_db' && "$current_db" == "$BASE_PATH/app_db" ]] ||
     fail 'connect_database did not switch current database'
 
-if connect_database missing_db >/dev/null 2>&1; then
+if connect_database missing_db > /dev/null 2>&1; then
     fail 'connect_database succeeded for missing database'
 fi
 
-if drop_database default >/dev/null 2>&1; then
+if drop_database default > /dev/null 2>&1; then
     fail 'drop_database allowed dropping default database'
 fi
 

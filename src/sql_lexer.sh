@@ -86,9 +86,9 @@ _sql_parse_string_literal() {
             _spsl_next="${_spsl_sql:_spsl_i+1:1}"
             case "$_spsl_next" in
                 '\') _spsl_out+='\' ;;
-                n)   _spsl_out+=$'\n' ;;
-                r)   _spsl_out+=$'\r' ;;
-                t)   _spsl_out+=$'\t' ;;
+                n) _spsl_out+=$'\n' ;;
+                r) _spsl_out+=$'\r' ;;
+                t) _spsl_out+=$'\t' ;;
                 '|') _spsl_out+='|' ;;
                 *)
                     # Preserve an unknown escape literally and let the next
@@ -171,13 +171,13 @@ sql_tokenize() {
         fi
 
         case "$_stk_ch" in
-            '='|'<'|'>')
+            '=' | '<' | '>')
                 _stk_tokens_ref+=("$_stk_ch")
                 _stk_kinds_ref+=('OP')
                 ((_stk_i += 1))
                 continue
                 ;;
-            '('|')'|','|';'|'*')
+            '(' | ')' | ',' | ';' | '*')
                 _stk_tokens_ref+=("$_stk_ch")
                 _stk_kinds_ref+=('PUNCT')
                 ((_stk_i += 1))
@@ -187,8 +187,8 @@ sql_tokenize() {
 
         # Numeric literals: optional minus sign, digits, optional fraction.
         if [[ "$_stk_ch" == [0-9] ]] ||
-           { [[ "$_stk_ch" == '-' ]] && ((_stk_i + 1 < _stk_len)) &&
-             [[ "${_stk_sql:_stk_i+1:1}" == [0-9] ]]; }; then
+            { [[ "$_stk_ch" == '-' ]] && ((_stk_i + 1 < _stk_len)) &&
+                [[ "${_stk_sql:_stk_i+1:1}" == [0-9] ]]; }; then
             _stk_word=''
             if [[ "$_stk_ch" == '-' ]]; then
                 _stk_word='-'
@@ -283,7 +283,7 @@ sql_split_statements() {
             fi
             if [[ "$_sss_ch" == '\' ]] && ((_sss_i + 1 < _sss_len)); then
                 case "${_sss_input:_sss_i+1:1}" in
-                    '\'|n|r|t|'|')
+                    '\' | n | r | t | '|')
                         _sss_buf+="${_sss_input:_sss_i+1:1}"
                         ((_sss_i += 2))
                         continue

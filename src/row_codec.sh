@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
+# current_db is defined by src/database.sh.
 
 [[ -n "${_MINIDB_SRC_ROW_CODEC_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_ROW_CODEC_SH=1
@@ -71,9 +73,9 @@ row_split() {
             case "$_rs_esc" in
                 '\') _rs_cell+='\' ;;
                 '|') _rs_cell+='|' ;;
-                n)   _rs_cell+=$'\n' ;;
-                r)   _rs_cell+=$'\r' ;;
-                t)   _rs_cell+=$'\t' ;;
+                n) _rs_cell+=$'\n' ;;
+                r) _rs_cell+=$'\r' ;;
+                t) _rs_cell+=$'\t' ;;
                 *)
                     log_error "Unknown escape sequence in stored row: \\$_rs_esc"
                     return 1
@@ -165,7 +167,7 @@ row_read_all() {
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
         if ! row_split "$stored_row" row_cells ||
-           ! row_validate_stored "$table_name" row_cells "$types_name" "$order_name"; then
+            ! row_validate_stored "$table_name" row_cells "$types_name" "$order_name"; then
             return 1
         fi
         _rra_out_ref+=("${row_cells[@]}")

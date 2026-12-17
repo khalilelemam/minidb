@@ -1,0 +1,3 @@
+# Source paths are built at runtime from BASH_SOURCE and MINIDB_ROOT, so
+# ShellCheck cannot follow them statically.
+disable=SC1091,SC1003

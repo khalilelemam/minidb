@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="minidb-banner-title minidb-banner-desc">
+  <title id="minidb-banner-title">MiniDB</title>
+  <desc id="minidb-banner-desc">MiniDB — file-backed database management in pure Bash.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#070b18"/>
+      <stop offset="55%" stop-color="#0e1630"/>
+      <stop offset="100%" stop-color="#1b1236"/>
+    </linearGradient>
+    <linearGradient id="border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.1" fill="#ffffff" opacity="0.06"/>
+    </pattern>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="318" rx="24" fill="url(#bg)" stroke="url(#border)" stroke-width="2"/>
+  <rect x="2" y="2" width="1196" height="316" rx="23" fill="url(#dots)"/>
+  <circle cx="130" cy="50" r="190" fill="url(#glow1)"/>
+  <circle cx="1070" cy="275" r="220" fill="url(#glow2)"/>
+
+  <text x="600" y="154" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace" font-size="104" font-weight="800" letter-spacing="-1" fill="url(#titleGrad)">MiniDB</text>
+
+  <text x="600" y="200" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace" font-size="21" fill="#cbd5e1">File-backed database management in pure Bash</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace" font-size="15" fill="#e2e8f0">
+    <rect x="263" y="236" width="182" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16"/>
+    <circle cx="281" cy="254" r="4" fill="#22d3ee"/>
+    <text x="293" y="259">Interactive Menu</text>
+
+    <rect x="459" y="236" width="116" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16"/>
+    <circle cx="477" cy="254" r="4" fill="#c084fc"/>
+    <text x="489" y="259">SQL Mode</text>
+
+    <rect x="589" y="236" width="194" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16"/>
+    <circle cx="607" cy="254" r="4" fill="#4ade80"/>
+    <text x="619" y="259">Zero Dependencies</text>
+
+    <rect x="797" y="236" width="140" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.16"/>
+    <circle cx="815" cy="254" r="4" fill="#fbbf24"/>
+    <text x="827" y="259">MIT License</text>
+  </g>
+</svg>

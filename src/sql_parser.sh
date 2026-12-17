@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
+# The token arrays and count are declared in sql_execute and read via dynamic scoping.
 
 [[ -n "${_MINIDB_SRC_SQL_PARSER_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_SQL_PARSER_SH=1
@@ -41,7 +43,7 @@ sql_parse_expect_punct() {
     local _sepu_punct="$2"
 
     if ((_sepu_idx >= _sql_count)) ||
-       [[ "${_sql_kinds[_sepu_idx]}" != 'PUNCT' || "${_sql_tokens[_sepu_idx]}" != "$_sepu_punct" ]]; then
+        [[ "${_sql_kinds[_sepu_idx]}" != 'PUNCT' || "${_sql_tokens[_sepu_idx]}" != "$_sepu_punct" ]]; then
         if ((_sepu_idx < _sql_count)); then
             log_error "Expected '$_sepu_punct' near '${_sql_tokens[_sepu_idx]}'"
         else
@@ -111,7 +113,7 @@ sql_parse_expect_value() {
         WORD)
             _spev_word="${_sql_tokens[_spev_idx]^^}"
             case "$_spev_word" in
-                TRUE|FALSE)
+                TRUE | FALSE)
                     _spev_value_ref="${_spev_word,,}"
                     _spev_kind_ref='boolean'
                     ;;

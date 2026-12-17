@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, format, and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install ShellCheck and shfmt
+        env:
+          SHELLCHECK_VERSION: v0.12.0
+          SHFMT_VERSION: v3.15.0
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
+            | tar -xJ -C /tmp
+          sudo install -m 0755 "/tmp/shellcheck-${SHELLCHECK_VERSION}/shellcheck" /usr/local/bin/shellcheck
+          curl -fsSL "https://github.com/mvdan/sh/releases/download/${SHFMT_VERSION}/shfmt_${SHFMT_VERSION}_linux_amd64" \
+            -o /tmp/shfmt
+          sudo install -m 0755 /tmp/shfmt /usr/local/bin/shfmt
+          shellcheck --version
+          shfmt --version
+
+      - name: Lint with ShellCheck
+        run: shellcheck minidb install.sh lib/*.sh src/*.sh tests/*.sh
+
+      - name: Check formatting with shfmt
+        run: shfmt -d minidb install.sh lib/*.sh src/*.sh tests/*.sh
+
+      - name: Run tests
+        run: bash tests/run_all.sh
+        env:
+          NO_COLOR: "1"

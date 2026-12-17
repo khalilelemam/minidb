@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034
+# Arrays passed by name to storage helpers are used indirectly.
 
 [[ -n "${_MINIDB_SRC_TABLE_CLI_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_TABLE_CLI_SH=1
@@ -85,7 +87,7 @@ _prompt_where_filter() {
             return 2
         fi
         case "$_pwf_op" in
-            '='|'!='|'<'|'>'|'<='|'>=')
+            '=' | '!=' | '<' | '>' | '<=' | '>=')
                 if [[ "$_pwf_type" == 'boolean' && "$_pwf_op" != '=' && "$_pwf_op" != '!=' ]]; then
                     log_warn "Ordering operator '$_pwf_op' is not supported for boolean columns."
                     continue

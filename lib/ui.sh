@@ -170,10 +170,10 @@ ui_confirm() {
             return 2
         fi
         case "$answer" in
-            [Yy]|[Yy][Ee][Ss])
+            [Yy] | [Yy][Ee][Ss])
                 return 0
                 ;;
-            ''|[Nn]|[Nn][Oo])
+            '' | [Nn] | [Nn][Oo])
                 return 1
                 ;;
             *)
@@ -241,11 +241,11 @@ ui_decode_escapes() {
         _ude_rest="${_ude_rest:2}"
         case "$_ude_ch" in
             '\') _ude_out+='\' ;;
-            n)   _ude_out+=$'\n' ;;
-            r)   _ude_out+=$'\r' ;;
-            t)   _ude_out+=$'\t' ;;
+            n) _ude_out+=$'\n' ;;
+            r) _ude_out+=$'\r' ;;
+            t) _ude_out+=$'\t' ;;
             '|') _ude_out+='|' ;;
-            *)   _ude_out+="\\$_ude_ch" ;;
+            *) _ude_out+="\\$_ude_ch" ;;
         esac
     done
 
