@@ -32,6 +32,19 @@ get_table_schema people loaded_types loaded_order local_primary_key
 [[ "${loaded_types[name]}" == string && "$local_primary_key" == id ]] ||
     fail 'schema types or primary key were not loaded'
 
+# Menu/storage creation rejects SQL keywords as table or column names, while
+# existing objects remain addressable through syntax-only lookups.
+if create_table select column_types column_order id >/dev/null 2>&1; then
+    fail 'create_table accepted a reserved table name'
+fi
+declare -A reserved_column_types=([select]=int)
+declare -a reserved_column_order=(select)
+if create_table bad_columns reserved_column_types reserved_column_order select >/dev/null 2>&1; then
+    fail 'create_table accepted a reserved column name'
+fi
+[[ ! -e "$current_db/select" && ! -e "$current_db/bad_columns" ]] ||
+    fail 'rejected reserved-name table left storage behind'
+
 declare -A values=([id]=1 [name]='Alice Smith' [active]=TRUE)
 insert_into_table people values
 if insert_into_table people values >/dev/null 2>&1; then

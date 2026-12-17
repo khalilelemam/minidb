@@ -70,6 +70,10 @@ sql_execute 'USE shop;' >/dev/null
 # Table DDL (table-level PRIMARY KEY + inline PRIMARY KEY + DESCRIBE)
 sql_execute 'create table users (id int, name string, balance decimal, active boolean, primary key (id));' >/dev/null
 sql_execute 'CREATE TABLE tags (id int PRIMARY KEY, label string);' >/dev/null
+if sql_execute 'CREATE TABLE truncated (id int PRIMARY KEY,' >/dev/null 2>&1; then
+    fail 'CREATE TABLE accepted a trailing comma without a closing parenthesis'
+fi
+[[ ! -e "$current_db/truncated" ]] || fail 'truncated CREATE TABLE left a table file behind'
 [[ "$(sql_execute 'SHOW TABLES;')" == *'users'* && "$(sql_execute 'SHOW TABLES;')" == *'tags'* ]] ||
     fail 'SHOW TABLES missing created tables'
 
@@ -159,6 +163,20 @@ flag_sql_out="$(
 )"
 [[ "$flag_sql_out" == *'pen'* && "$flag_sql_out" == *'Exiting SQL Mode.'* ]] ||
     fail '--sql flag flow failed'
+
+# Piped input without a trailing newline still processes a complete final line.
+eof_sql_out="$(
+    printf 'SHOW DATABASES;' |
+        NO_COLOR=1 bash "$TEST_ROOT/project/minidb" --sql 2>&1
+)"
+[[ "$eof_sql_out" == *'cli_sql'* && "$eof_sql_out" == *'Exiting SQL Mode.'* ]] ||
+    fail '--sql dropped a complete final line without a trailing newline'
+eof_incomplete_out="$(
+    printf 'SELECT * FROM' |
+        NO_COLOR=1 bash "$TEST_ROOT/project/minidb" --sql 2>&1
+)"
+[[ "$eof_incomplete_out" == *'Discarding incomplete SQL statement.'* ]] ||
+    fail '--sql did not discard an incomplete final line at EOF'
 
 exec_out="$(NO_COLOR=1 bash "$TEST_ROOT/project/minidb" -e "USE cli_sql; DROP TABLE items; USE default; DROP DATABASE cli_sql;" 2>&1)"
 [[ "$exec_out" == *'[SUCCESS] Database dropped: cli_sql'* ]] ||
@@ -273,6 +291,42 @@ meta_sql_out="$(
 )"
 [[ "$meta_sql_out" == *'MiniDB SQL Help'* && "$meta_sql_out" == *'Exiting SQL Mode.'* ]] ||
     fail 'REPL backslash meta commands failed'
+
+# A failed USE invalidates the target and blocks later writes in the same
+# batch; an explicit successful USE restores table access.
+sql_execute 'CREATE DATABASE guard_a;' >/dev/null
+sql_execute 'USE guard_a;' >/dev/null
+sql_execute 'CREATE TABLE guard (id int PRIMARY KEY, v string);' >/dev/null
+sql_execute "INSERT INTO guard VALUES (1, 'before');" >/dev/null
+if sql_execute_script "USE missing_guard_db; INSERT INTO guard VALUES (2, 'leak');" >/dev/null 2>&1; then
+    fail 'script with a failed USE returned success'
+fi
+[[ "$(wc -l < "$current_db/guard")" -eq 1 ]] ||
+    fail 'failed USE allowed a write to the stale database target'
+sql_execute 'USE guard_a;' >/dev/null
+[[ "$(NO_COLOR=1 sql_execute 'SELECT * FROM guard;')" == *'(1 row)'* ]] ||
+    fail 'explicit USE did not restore the verified target'
+sql_execute 'DROP TABLE guard;' >/dev/null
+sql_execute 'USE default;' >/dev/null
+sql_execute 'DROP DATABASE guard_a;' >/dev/null
+
+# Dropping the active database implicitly switches storage to default; SQL
+# must still block later table writes until an explicit USE.
+sql_execute 'CREATE TABLE default_guard (id int PRIMARY KEY, v string);' >/dev/null
+sql_execute "INSERT INTO default_guard VALUES (1, 'safe');" >/dev/null
+sql_execute 'CREATE DATABASE drop_guard;' >/dev/null
+sql_execute 'USE drop_guard;' >/dev/null
+sql_execute 'CREATE TABLE temp_drop (id int PRIMARY KEY);' >/dev/null
+if sql_execute_script "DROP DATABASE drop_guard; INSERT INTO default_guard VALUES (2, 'leak');" >/dev/null 2>&1; then
+    fail 'script dropping the active database then writing returned success'
+fi
+[[ "$(wc -l < "$BASE_PATH/default/default_guard")" -eq 1 ]] ||
+    fail 'dropping the active database allowed a write to implicit default'
+[[ ! -e "$BASE_PATH/drop_guard" ]] || fail 'active database was not dropped'
+sql_execute 'USE default;' >/dev/null
+[[ "$(NO_COLOR=1 sql_execute 'SELECT * FROM default_guard;')" == *'(1 row)'* ]] ||
+    fail 'explicit USE default did not restore the target after an active drop'
+sql_execute 'DROP TABLE default_guard;' >/dev/null
 
 sql_execute 'USE default;' >/dev/null
 sql_execute 'DROP DATABASE edge_db;' >/dev/null

@@ -12,6 +12,24 @@ source "$SQL_COMMANDS_DIR/database.sh"
 source "$SQL_COMMANDS_DIR/table.sh"
 source "$SQL_COMMANDS_DIR/sql_parser.sh"
 
+# A failed USE leaves the previous database selected, and dropping the active
+# database implicitly switches storage to default. SQL tracks whether the
+# target is still verified so later statements cannot write to a stale or
+# implicit database without an explicit successful USE.
+_sql_target_verified=1
+
+_sql_invalidate_target() {
+    _sql_target_verified=0
+    log_warn 'Database target is unverified; run USE <database> before table commands.'
+}
+
+_sql_require_target() {
+    if [[ "${_sql_target_verified:-1}" != '1' ]]; then
+        log_error 'No verified database selected; run USE <database> before table commands.'
+        return 1
+    fi
+}
+
 # Validate that a parsed literal kind is compatible with a column type and
 # write the normalized value to OUTPUT_VAR. This keeps SQL syntax strict without
 # duplicating the storage layer's numeric/boolean validation.
@@ -67,6 +85,7 @@ _sql_exec_show() {
         print_databases
     elif _sql_parse_is_keyword "$idx" 'TABLES'; then
         _sql_parse_expect_end $((idx + 1)) || return 1
+        _sql_require_target || return 1
         print_tables
     else
         log_error 'Expected DATABASES or TABLES after SHOW'
@@ -79,7 +98,12 @@ _sql_exec_use() {
 
     _sql_parse_expect_identifier 1 'Database' db_name || return 1
     _sql_parse_expect_end 2 || return 1
-    connect_database "$db_name"
+    if connect_database "$db_name"; then
+        _sql_target_verified=1
+    else
+        _sql_invalidate_target
+        return 1
+    fi
 }
 
 _sql_exec_describe() {
@@ -87,11 +111,12 @@ _sql_exec_describe() {
 
     _sql_parse_expect_identifier 1 'Table' table_name || return 1
     _sql_parse_expect_end 2 || return 1
+    _sql_require_target || return 1
     describe_table "$table_name"
 }
 
 _sql_exec_create() {
-    local idx=1 target_name col_name col_type primary_key=''
+    local idx=1 target_name col_name col_type primary_key='' closed=0
     local -A column_types=()
     local -a column_order=()
 
@@ -103,6 +128,7 @@ _sql_exec_create() {
     fi
 
     _sql_parse_expect_keyword "$idx" 'TABLE' || return 1
+    _sql_require_target || return 1
     ((idx += 1))
     _sql_parse_expect_identifier "$idx" 'Table' target_name || return 1
     ((idx += 1))
@@ -161,6 +187,7 @@ _sql_exec_create() {
             continue
         elif ((idx < _sql_count)) && [[ "${_sql_kinds[idx]}" == 'PUNCT' && "${_sql_tokens[idx]}" == ')' ]]; then
             ((idx += 1))
+            closed=1
             break
         else
             log_error "Expected ',' or ')' in CREATE TABLE definition"
@@ -168,6 +195,10 @@ _sql_exec_create() {
         fi
     done
 
+    if ((closed == 0)); then
+        log_error "Expected ')' at end of CREATE TABLE definition"
+        return 1
+    fi
     _sql_parse_expect_end "$idx" || return 1
     if ((${#column_order[@]} == 0)); then
         log_error 'CREATE TABLE requires at least one column'
@@ -182,15 +213,22 @@ _sql_exec_create() {
 }
 
 _sql_exec_drop() {
-    local idx=1 target_name
+    local idx=1 target_name was_active=0
 
     if _sql_parse_is_keyword "$idx" 'DATABASE'; then
         _sql_parse_expect_identifier $((idx + 1)) 'Database' target_name || return 1
         _sql_parse_expect_end $((idx + 2)) || return 1
-        drop_database "$target_name"
+        if [[ "$connect_db_name" == "$target_name" ]]; then
+            was_active=1
+        fi
+        drop_database "$target_name" || return $?
+        if ((was_active)); then
+            _sql_invalidate_target
+        fi
     elif _sql_parse_is_keyword "$idx" 'TABLE'; then
         _sql_parse_expect_identifier $((idx + 1)) 'Table' target_name || return 1
         _sql_parse_expect_end $((idx + 2)) || return 1
+        _sql_require_target || return 1
         drop_table "$target_name"
     else
         log_error 'Expected DATABASE or TABLE after DROP'
@@ -199,6 +237,7 @@ _sql_exec_drop() {
 }
 
 _sql_exec_insert() {
+    _sql_require_target || return 1
     local idx=1 table_name col_name primary_key val val_kind normalized i
     local -a insert_cols=() insert_vals=() insert_kinds=() column_order=() missing_cols=()
     local -A column_types=() row_values=()
@@ -285,6 +324,7 @@ _sql_exec_insert() {
 }
 
 _sql_exec_select() {
+    _sql_require_target || return 1
     local idx=1 table_name col_name
     local has_where=0 where_col='' where_op='' where_val='' where_kind=''
     local primary_key
@@ -327,6 +367,7 @@ _sql_exec_select() {
 }
 
 _sql_exec_update() {
+    _sql_require_target || return 1
     local idx=1 table_name col_name primary_key val val_kind normalized
     local has_where=0 where_col='' where_op='' where_val='' where_kind=''
     local -A changes=() change_kinds=() column_types=()
@@ -387,6 +428,7 @@ _sql_exec_update() {
 }
 
 _sql_exec_delete() {
+    _sql_require_target || return 1
     local idx=1 table_name
     local has_where=0 where_col='' where_op='' where_val='' where_kind=''
     local primary_key

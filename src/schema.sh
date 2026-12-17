@@ -13,15 +13,23 @@ schema_validate_table_name() {
     validate_identifier "${1-}" "Table"
 }
 
+schema_validate_new_table_name() {
+    validate_new_identifier "${1-}" "Table"
+}
+
 schema_validate_column_name() {
     validate_identifier "${1-}" "Column"
+}
+
+schema_validate_new_column_name() {
+    validate_new_identifier "${1-}" "Column"
 }
 
 schema_validate_column() {
     local column_name="${1-}"
     local column_type="${2-}"
 
-    schema_validate_column_name "$column_name" || return 1
+    schema_validate_new_column_name "$column_name" || return 1
     validate_supported_type "$column_type" "$column_name"
 }
 
@@ -291,7 +299,7 @@ create_table() {
     local column_name column_type separator='' metadata_entry metadata_tmp table_path
     local -A seen_columns=()
 
-    if ! schema_validate_table_name "$table_name"; then
+    if ! schema_validate_new_table_name "$table_name"; then
         return 1
     elif ! _require_table_storage; then
         return 1

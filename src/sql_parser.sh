@@ -51,23 +51,6 @@ _sql_parse_expect_punct() {
     fi
 }
 
-_sql_parse_is_reserved_keyword() {
-    local _spirk_word="${1^^}"
-
-    case "$_spirk_word" in
-        SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|DROP)
-            return 0
-            ;;
-        TABLE|DATABASE|DATABASES|TABLES|SHOW|USE|DESCRIBE|DESC|PRIMARY|KEY)
-            return 0
-            ;;
-        HELP|EXIT|QUIT)
-            return 0
-            ;;
-    esac
-    return 1
-}
-
 _sql_parse_expect_identifier() {
     local _sepi_idx="$1"
     local _sepi_label="$2"
@@ -86,7 +69,7 @@ _sql_parse_expect_identifier() {
     fi
 
     _sepi_word="${_sql_tokens[_sepi_idx]}"
-    if _sql_parse_is_reserved_keyword "$_sepi_word"; then
+    if is_reserved_keyword "$_sepi_word"; then
         log_error "Reserved SQL keyword cannot be used as a $_sepi_label name: $_sepi_word"
         return 1
     fi

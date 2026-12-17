@@ -63,7 +63,9 @@ sql_print_help() {
         "  Strings:   use '' for a quote; escapes \\n \\r \\t \\\\ and \\|" \
         '             other backslashes are kept literally' \
         '  INSERT column lists may reorder columns but must include every column.' \
-        '  UPDATE and DELETE without WHERE affect all rows.'
+        '  UPDATE and DELETE without WHERE affect all rows.' \
+        '  A failed USE or dropping the active database blocks table commands' \
+        '  until a successful USE selects a database again.'
 }
 
 # Normalize one REPL input line into an upper-case meta command name, stripping
@@ -82,15 +84,25 @@ _sql_repl_meta_command() {
     _srmc_out_ref="${_srmc_trimmed^^}"
 }
 
+_sql_repl_finish() {
+    local _srf_buffer="${1-}"
+
+    if [[ -n "$_srf_buffer" ]] && ! sql_is_blank "$_srf_buffer"; then
+        log_warn 'Discarding incomplete SQL statement.'
+    fi
+    log_info 'Exiting SQL Mode.'
+}
+
 sql_repl() {
     local line buffer='' prompt base_prompt continuation_prompt
-    local trimmed meta_cmd stmt
+    local trimmed meta_cmd stmt eof=0
     local -a statements=()
 
     ui_print_form_header 'SQL Mode' \
         "Database: '${connect_db_name}' | End statements with ';' | HELP; for commands"
 
     while true; do
+        eof=0
         base_prompt="minidb [${connect_db_name}]>"
         printf -v continuation_prompt '%*s' "$((${#base_prompt} - 2))" ''
         continuation_prompt+='->'
@@ -102,11 +114,12 @@ sql_repl() {
         fi
 
         if ! ui_read_prompt "$prompt" line; then
-            if [[ -n "$buffer" ]] && ! sql_is_blank "$buffer"; then
-                log_warn 'Discarding incomplete SQL statement.'
+            if [[ -z "$line" ]]; then
+                _sql_repl_finish "$buffer"
+                return 0
             fi
-            log_info 'Exiting SQL Mode.'
-            return 0
+            # EOF with a retained final line: process it once before exiting.
+            eof=1
         fi
 
         if [[ -n "$(sql_trim "$line")" ]]; then
@@ -116,6 +129,10 @@ sql_repl() {
         if [[ -z "$buffer" ]]; then
             trimmed=$(sql_trim "$line")
             if [[ -z "$trimmed" ]]; then
+                if ((eof)); then
+                    _sql_repl_finish "$buffer"
+                    return 0
+                fi
                 continue
             fi
 
@@ -125,6 +142,10 @@ sql_repl() {
                 return 0
             elif [[ "$meta_cmd" == 'HELP' || "$meta_cmd" == '\?' ]]; then
                 sql_print_help
+                if ((eof)); then
+                    _sql_repl_finish "$buffer"
+                    return 0
+                fi
                 continue
             fi
         fi
@@ -156,6 +177,11 @@ sql_repl() {
 
         if [[ -n "$buffer" ]] && sql_is_blank "$buffer"; then
             buffer=''
+        fi
+
+        if ((eof)); then
+            _sql_repl_finish "$buffer"
+            return 0
         fi
     done
 }

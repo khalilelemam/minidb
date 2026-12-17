@@ -41,6 +41,12 @@ for an embedded quote), numbers are unquoted, and booleans are `true`/`false`
 `INSERT` column lists may reorder values but must provide every column, and
 `UPDATE` or `DELETE` without `WHERE` intentionally affects all rows.
 
+New database, table, and column names must be valid identifiers and cannot be
+SQL reserved keywords such as `select` or `table`; this rule applies to both
+menu and SQL creation paths. After a failed `USE` or dropping the active
+database, SQL table commands are blocked until a successful `USE` selects a
+database again.
+
 Destructive bulk operations require explicit confirmation in the interactive
 forms. The `delete_from_table` and `update_table` functions require a selector;
 use `delete_all_rows` or `update_all_rows` when every row is intended.

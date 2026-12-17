@@ -115,8 +115,8 @@ ui_read_prompt() {
 
     local _urp_prompt="$1"
     local _urp_output_name="$2"
-    local _urp_formatted _urp_reply
-    local _urp_editable=0
+    local _urp_formatted _urp_reply=''
+    local _urp_editable=0 _urp_status=0
 
     validate_var_name "$_urp_output_name" "Prompt output" || return 2
 
@@ -138,17 +138,19 @@ ui_read_prompt() {
     fi
 
     if ((_urp_editable)); then
-        if ! IFS= read -r -e -p "$_urp_formatted" _urp_reply; then
-            printf '\n'
-            return 1
-        fi
+        IFS= read -r -e -p "$_urp_formatted" _urp_reply || _urp_status=$?
     else
-        if ! IFS= read -r -p "$_urp_formatted" _urp_reply; then
-            printf '\n'
-            return 1
-        fi
+        IFS= read -r -p "$_urp_formatted" _urp_reply || _urp_status=$?
     fi
+    if ((_urp_status != 0)); then
+        printf '\n'
+    fi
+
+    # On EOF, read returns non-zero but may still retain a complete final line
+    # in _urp_reply. Expose it so callers such as the SQL REPL can process it;
+    # callers that treat any failed read as cancellation simply ignore it.
     _ui_output_ref="$_urp_reply"
+    return "$_urp_status"
 }
 
 # Prompt until the user enters yes/no (defaults to no on empty input).

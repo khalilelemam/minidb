@@ -45,7 +45,7 @@ print_databases() {
 create_database() {
     local db_name="${1-}"
 
-    if ! _validate_database_name "$db_name"; then
+    if ! validate_new_identifier "$db_name" "Database"; then
         return 1
     elif _database_exists "$db_name"; then
         log_warn "Database already exists: $db_name"
