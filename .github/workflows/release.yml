@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify tag matches MINIDB_VERSION
+        run: |
+          set -euo pipefail
+          version="$(awk -F'"' '/^readonly MINIDB_VERSION=/{print $2; exit}' minidb)"
+          if [[ "v${version}" != "${GITHUB_REF_NAME}" ]]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match MINIDB_VERSION=${version}" >&2
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} matches MINIDB_VERSION=${version}"
+
+      - name: Run tests
+        run: bash tests/run_all.sh
+        env:
+          NO_COLOR: "1"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "MiniDB ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

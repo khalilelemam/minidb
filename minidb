@@ -10,6 +10,7 @@ source "$MINIDB_ROOT/src/database.sh"
 source "$MINIDB_ROOT/src/database_cli.sh"
 source "$MINIDB_ROOT/src/table_cli.sh"
 source "$MINIDB_ROOT/src/sql.sh"
+source "$MINIDB_ROOT/src/update.sh"
 
 declare -r MAIN_MENU=(
     "List Databases"
@@ -41,10 +42,12 @@ _print_usage() {
     printf '  %-16s %s\n' '-e SQL_TEXT' 'Execute SQL statements and exit'
     printf '  %-16s %s\n' '-h, --help' 'Show this help message'
     printf '  %-16s %s\n' '-v, --version' 'Show the version'
+    printf '  %-16s %s\n' 'update' 'Update MiniDB to the latest release'
     printf '\n%s\n' 'Examples:'
     printf '  %s\n' 'minidb'
     printf '  %s\n' 'minidb --sql'
     printf '  %s\n' 'minidb -e "USE shop; SELECT * FROM users;"'
+    printf '  %s\n' 'minidb update'
 }
 
 table_menu() {
@@ -108,6 +111,11 @@ main() {
                 fi
                 initialize_storage || return 1
                 sql_execute_script "$2"
+                return $?
+                ;;
+            update)
+                shift
+                update_minidb "$@"
                 return $?
                 ;;
             *)

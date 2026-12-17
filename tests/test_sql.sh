@@ -274,7 +274,8 @@ help_out="$(NO_COLOR=1 sql_print_help)"
     fail 'sql_print_help output was missing expected sections'
 usage_out="$(NO_COLOR=1 bash "$TEST_ROOT/project/minidb" --help 2>&1)"
 [[ "$usage_out" == *'Usage: minidb [OPTION]'* && "$usage_out" == *'-s, --sql'* &&
-    "$usage_out" == *'-e SQL_TEXT'* && "$usage_out" == *'--version'* ]] ||
+    "$usage_out" == *'-e SQL_TEXT'* && "$usage_out" == *'--version'* &&
+    "$usage_out" == *'update'* ]] ||
     fail 'minidb --help output was incomplete'
 if bash "$TEST_ROOT/project/minidb" --help extra > /dev/null 2>&1; then
     fail 'minidb --help accepted an unexpected argument'

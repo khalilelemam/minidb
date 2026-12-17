@@ -8,6 +8,7 @@ set -Eeuo pipefail
 REPO="${MINIDB_REPO:-khalilelemam/minidb}"
 PREFIX="${PREFIX:-$HOME/.local}"
 REQUESTED_REF="${MINIDB_REF:-}"
+FORCE_REMOTE=0
 SCRIPT_DIR=''
 SOURCE_DIR=''
 TMP_DIR=''
@@ -82,6 +83,7 @@ usage() {
                    (default: ~/.local)
     --ref REF      Git tag or branch to install when run remotely
                    (default: latest GitHub release, or main)
+    --remote       Force a remote download even from a local checkout
     -h, --help     Show this help
 
   Environment:
@@ -141,6 +143,10 @@ while (($# > 0)); do
             fi
             shift
             ;;
+        --remote)
+            FORCE_REMOTE=1
+            shift
+            ;;
         -h | --help)
             usage
             exit 0
@@ -157,7 +163,8 @@ done
 # When it is piped from curl (BASH_SOURCE points at /dev/fd/...), download
 # the requested release or branch instead.
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
-if [[ -n "$SCRIPT_PATH" && "$SCRIPT_PATH" != /dev/fd/* && "$SCRIPT_PATH" != /dev/stdin && -f "$SCRIPT_PATH" ]]; then
+if [[ "$FORCE_REMOTE" == '0' && -n "$SCRIPT_PATH" && "$SCRIPT_PATH" != /dev/fd/* &&
+    "$SCRIPT_PATH" != /dev/stdin && -f "$SCRIPT_PATH" ]]; then
     CANDIDATE_DIR="$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)"
     if [[ -f "$CANDIDATE_DIR/minidb" && -d "$CANDIDATE_DIR/lib" && -d "$CANDIDATE_DIR/src" ]]; then
         SCRIPT_DIR="$CANDIDATE_DIR"
@@ -238,6 +245,10 @@ for doc in README.md LICENSE; do
         cp -- "$SOURCE_DIR/$doc" "$APP_DIR/$doc"
     fi
 done
+if [[ -f "$SOURCE_DIR/install.sh" ]]; then
+    cp -- "$SOURCE_DIR/install.sh" "$APP_DIR/install.sh"
+    chmod 0755 -- "$APP_DIR/install.sh"
+fi
 chmod 0755 -- "$APP_DIR/minidb"
 success 'Application files copied'
 

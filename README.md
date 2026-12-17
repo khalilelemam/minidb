@@ -89,6 +89,19 @@ If `~/.local/bin` is not already on your `PATH`, add it:
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
+### Updating MiniDB
+
+Check for and install the latest release from inside the CLI:
+
+```bash
+minidb update
+```
+
+The command checks GitHub for the newest release, tells you if MiniDB is already up
+to date, and replaces the program files while keeping your databases untouched. If
+MiniDB is running from a source checkout, use `git pull` instead. You can also re-run
+the one-command installer at any time to update.
+
 Custom install location or pinned version:
 
 ```bash
@@ -218,6 +231,10 @@ shfmt -d minidb install.sh lib/*.sh src/*.sh tests/*.sh
 ```
 
 Format shell files with `shfmt -w minidb install.sh lib/*.sh src/*.sh tests/*.sh`.
+
+Pushing a version tag such as `v1.1.0` triggers the release workflow, which verifies
+the tag matches `MINIDB_VERSION`, runs the test suite, and creates a GitHub Release
+with generated notes.
 
 ## License
 
