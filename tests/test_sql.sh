@@ -19,6 +19,48 @@ fail() {
 
 initialize_storage
 
+# Lexer and statement splitter behavior
+declare -a lex_tokens=() lex_kinds=()
+sql_tokenize "SELECT id, s FROM t WHERE n >= -12.50 AND s = 'O''Reilly' -- note" lex_tokens lex_kinds
+[[ ${#lex_tokens[@]} -eq 14 ]] || fail 'sql_tokenize returned the wrong token count'
+[[ "${lex_tokens[9]}" == '-12.50' && "${lex_kinds[9]}" == 'NUMBER' ]] ||
+    fail 'sql_tokenize did not emit a signed decimal token'
+[[ "${lex_tokens[13]}" == "O'Reilly" && "${lex_kinds[13]}" == 'STRING' ]] ||
+    fail 'sql_tokenize did not decode a doubled-quote string literal'
+
+sql_tokenize 'SELECT * FROM t WHERE id <> 2;' lex_tokens lex_kinds
+[[ "${lex_tokens[6]}" == '!=' && "${lex_kinds[6]}" == 'OP' ]] ||
+    fail 'sql_tokenize did not normalize <> to !='
+
+if sql_tokenize 'SELECT 1.2.3' lex_tokens lex_kinds >/dev/null 2>&1 ||
+   sql_tokenize 'SELECT 12abc' lex_tokens lex_kinds >/dev/null 2>&1 ||
+   sql_tokenize 'SELECT a.b' lex_tokens lex_kinds >/dev/null 2>&1; then
+    fail 'sql_tokenize accepted malformed numeric or dotted tokens'
+fi
+
+declare -a split_statements=()
+split_remainder=''
+sql_split_statements "SELECT 'a;b'; INSERT INTO t VALUES (1, 'x'); SELECT 2" \
+    split_statements split_remainder
+[[ ${#split_statements[@]} -eq 2 &&
+   "$(sql_trim "${split_statements[0]}")" == "SELECT 'a;b'" &&
+   "$(sql_trim "${split_statements[1]}")" == "INSERT INTO t VALUES (1, 'x')" &&
+   "$split_remainder" == ' SELECT 2' ]] ||
+    fail 'sql_split_statements did not respect strings'
+
+sql_split_statements $'SELECT 1; -- trailing ; comment\nSELECT 2;' split_statements split_remainder
+[[ ${#split_statements[@]} -eq 2 && -z "$split_remainder" ]] ||
+    fail 'sql_split_statements split on a semicolon inside a comment'
+
+sql_is_blank '   ' && sql_is_blank $'-- comment\n' &&
+    ! sql_is_blank 'SELECT 1' && ! sql_is_blank "'unterminated" ||
+    fail 'sql_is_blank misclassified SQL text'
+
+reserved_err=''
+reserved_err="$(NO_COLOR=1 sql_execute 'SELECT id, FROM users;' 2>&1 || true)"
+[[ "$reserved_err" == *'Reserved SQL keyword'* && "$reserved_err" == *'FROM'* ]] ||
+    fail 'reserved SQL keywords were accepted as identifiers'
+
 # Database DDL via SQL
 sql_execute 'CREATE DATABASE shop;' >/dev/null
 sql_execute 'USE shop;' >/dev/null
@@ -121,5 +163,118 @@ flag_sql_out="$(
 exec_out="$(NO_COLOR=1 bash "$TEST_ROOT/project/minidb" -e "USE cli_sql; DROP TABLE items; USE default; DROP DATABASE cli_sql;" 2>&1)"
 [[ "$exec_out" == *'[SUCCESS] Database dropped: cli_sql'* ]] ||
     fail '-e SQL execution flag failed'
+
+# Strict literal kinds, string escaping edge cases, and DML validation
+sql_execute 'CREATE DATABASE edge_db;' >/dev/null
+sql_execute 'USE edge_db;' >/dev/null
+sql_execute 'CREATE TABLE edge_cases (id int PRIMARY KEY, s string, n decimal, b boolean);' >/dev/null
+
+sql_execute "INSERT INTO edge_cases VALUES (1, 'C:\\', -1.5, TrUe);" >/dev/null
+sql_execute "INSERT INTO edge_cases VALUES (2, 'It''s', 2.5, false);" >/dev/null
+sql_execute "INSERT INTO edge_cases VALUES (3, 'line1\\nline2', 0.0, TRUE);" >/dev/null
+sql_execute "INSERT INTO edge_cases VALUES (4, 'a\\\\nb', 4.0, false);" >/dev/null
+
+path_row="$(NO_COLOR=1 sql_execute 'SELECT * FROM edge_cases WHERE s = '"'"'C:\'"'"';')"
+[[ "$path_row" == *'(1 row)'* && "$path_row" == *'C:\\'* && "$path_row" == *'true'* ]] ||
+    fail 'trailing-backslash string or mixed-case boolean was mishandled'
+[[ "$(NO_COLOR=1 sql_execute "SELECT id FROM edge_cases WHERE s = 'It''s';")" == *'(1 row)'* ]] ||
+    fail 'doubled-quote string literal did not match'
+[[ "$(NO_COLOR=1 sql_execute 'SELECT s FROM edge_cases WHERE id = 3;')" == *'line1\nline2'* ]] ||
+    fail 'newline string escape was not decoded and displayed safely'
+[[ "$(NO_COLOR=1 sql_execute "SELECT s FROM edge_cases WHERE id = 4;")" == *'a\\nb'* ]] ||
+    fail 'literal backslash-n was not preserved distinctly'
+
+sql_tokenize "SELECT 'a\\|b\\tc';" lex_tokens lex_kinds
+[[ "${lex_tokens[1]}" == $'a|b\tc' && "${lex_kinds[1]}" == 'STRING' ]] ||
+    fail 'sql_tokenize did not decode pipe or tab escapes'
+[[ "$(NO_COLOR=1 sql_execute 'SELECT id FROM edge_cases WHERE b = true;')" == *'(2 rows)'* ]] ||
+    fail 'boolean comparison with mixed-case literal failed'
+
+if sql_execute "INSERT INTO edge_cases VALUES (9, Alice, 1.0, true);" >/dev/null 2>&1 ||
+   sql_execute "INSERT INTO edge_cases VALUES (9, 'x', '1.0', true);" >/dev/null 2>&1 ||
+   sql_execute "INSERT INTO edge_cases VALUES (9, 'x', 1.0, 'true');" >/dev/null 2>&1 ||
+   sql_execute 'SELECT * FROM edge_cases WHERE s = Alice;' >/dev/null 2>&1 ||
+   sql_execute 'SELECT * FROM edge_cases WHERE s = 1;' >/dev/null 2>&1 ||
+   sql_execute "SELECT * FROM edge_cases WHERE n = '1.0';" >/dev/null 2>&1 ||
+   sql_execute "SELECT * FROM edge_cases WHERE id = '1';" >/dev/null 2>&1 ||
+   sql_execute "UPDATE edge_cases SET s = 5 WHERE id = 1;" >/dev/null 2>&1; then
+    fail 'SQL literal kind validation accepted an invalid literal'
+fi
+
+if sql_execute "UPDATE edge_cases SET s = 'a', s = 'b' WHERE id = 1;" >/dev/null 2>&1; then
+    fail 'duplicate column in UPDATE succeeded'
+fi
+[[ "$(NO_COLOR=1 sql_execute 'SELECT s FROM edge_cases WHERE id = 1;')" == *'C:\\'* ]] ||
+    fail 'rejected duplicate UPDATE modified the table'
+
+if sql_execute 'INSERT INTO edge_cases (id) VALUES (9);' >/dev/null 2>&1 ||
+   sql_execute "INSERT INTO edge_cases (id, id) VALUES (9, 10);" >/dev/null 2>&1 ||
+   sql_execute "INSERT INTO edge_cases (id, s, n) VALUES (9, 'x', 1.0);" >/dev/null 2>&1 ||
+   sql_execute "INSERT INTO edge_cases VALUES (9, 'x', 1.0);" >/dev/null 2>&1; then
+    fail 'invalid INSERT column list or value count succeeded'
+fi
+[[ "$(NO_COLOR=1 sql_execute 'SELECT id FROM edge_cases;')" == *'(4 rows)'* ]] ||
+    fail 'rejected INSERT changed table row count'
+
+# Script execution handles comments, escaped quotes, and trailing backslashes
+sql_execute 'CREATE TABLE script_cases (id int PRIMARY KEY, s string);' >/dev/null
+sql_execute_script "-- comment with a ; semicolon
+INSERT INTO script_cases VALUES (1, 'C:\\');
+INSERT INTO script_cases VALUES (2, 'a;b');
+" >/dev/null
+[[ "$(NO_COLOR=1 sql_execute 'SELECT id FROM script_cases;')" == *'(2 rows)'* ]] ||
+    fail 'sql_execute_script mishandled comments or trailing backslashes'
+[[ "$(NO_COLOR=1 sql_execute 'SELECT s FROM script_cases WHERE id = 2;')" == *'a;b'* ]] ||
+    fail 'sql_execute_script mishandled a semicolon inside a string'
+
+script_status=0
+sql_execute_script "
+    INSERT INTO script_cases VALUES (3, 'before');
+    SELECT * FROM missing_table_xyz;
+    INSERT INTO script_cases VALUES (4, 'after');
+" >/dev/null 2>&1 || script_status=$?
+((script_status == 1)) || fail 'sql_execute_script did not report a failing statement'
+[[ "$(NO_COLOR=1 sql_execute 'SELECT id FROM script_cases;')" == *'(4 rows)'* ]] ||
+    fail 'sql_execute_script stopped executing statements after a failure'
+
+if sql_execute 'SHOW DATABASES; SHOW TABLES;' >/dev/null 2>&1; then
+    fail 'sql_execute accepted multiple statements in one call'
+fi
+sql_execute 'SHOW DATABASES;;' >/dev/null
+
+if NO_COLOR=1 bash "$TEST_ROOT/project/minidb" -e 'SELECT * FROM missing_table_xyz;' >/dev/null 2>&1; then
+    fail '-e returned success for a failing statement'
+fi
+
+# Help, usage, and REPL meta commands
+help_out="$(NO_COLOR=1 sql_print_help)"
+[[ "$help_out" == *'MiniDB SQL Help'* && "$help_out" == *'Databases'* &&
+   "$help_out" == *'INSERT column lists'* ]] ||
+    fail 'sql_print_help output was missing expected sections'
+usage_out="$(NO_COLOR=1 bash "$TEST_ROOT/project/minidb" --help 2>&1)"
+[[ "$usage_out" == *'Usage: minidb [OPTION]'* && "$usage_out" == *'-s, --sql'* &&
+   "$usage_out" == *'-e SQL_TEXT'* ]] ||
+    fail 'minidb --help output was incomplete'
+if bash "$TEST_ROOT/project/minidb" --help extra >/dev/null 2>&1; then
+    fail 'minidb --help accepted an unexpected argument'
+fi
+
+comment_sql_out="$(
+    printf '%s\n' '-- just a comment' 'EXIT;' |
+        NO_COLOR=1 bash "$TEST_ROOT/project/minidb" --sql 2>&1
+)"
+[[ "$comment_sql_out" == *'Exiting SQL Mode.'* &&
+   "$comment_sql_out" != *'Discarding incomplete SQL statement.'* ]] ||
+    fail 'comment-only REPL line triggered an incomplete-statement warning'
+
+meta_sql_out="$(
+    printf '%s\n' '\?' '\q' |
+        NO_COLOR=1 bash "$TEST_ROOT/project/minidb" --sql 2>&1
+)"
+[[ "$meta_sql_out" == *'MiniDB SQL Help'* && "$meta_sql_out" == *'Exiting SQL Mode.'* ]] ||
+    fail 'REPL backslash meta commands failed'
+
+sql_execute 'USE default;' >/dev/null
+sql_execute 'DROP DATABASE edge_db;' >/dev/null
 
 printf 'SQL mode tests passed.\n'

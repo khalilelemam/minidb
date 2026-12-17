@@ -32,12 +32,17 @@ declare -r TABLE_MENU=(
 )
 
 _print_usage() {
-    printf '%s\n' \
-        'Usage: minidb [--sql | -e SQL_TEXT | --help]' \
-        '  (no args)    Launch interactive menu interface' \
-        '  --sql, -s    Launch interactive SQL mode directly' \
-        '  -e SQL_TEXT  Execute SQL statements and exit' \
-        '  --help, -h   Show this help message'
+    ui_print_form_header 'MiniDB' 'File-backed database management system implemented in Bash.'
+
+    printf '%s\n' 'Usage: minidb [OPTION]' ''
+    printf '  %-16s %s\n' '(no options)' 'Start the interactive menu'
+    printf '  %-16s %s\n' '-s, --sql' 'Start SQL Mode (REPL) directly'
+    printf '  %-16s %s\n' '-e SQL_TEXT' 'Execute SQL statements and exit'
+    printf '  %-16s %s\n' '-h, --help' 'Show this help message'
+    printf '\n%s\n' 'Examples:'
+    printf '  %s\n' 'minidb'
+    printf '  %s\n' 'minidb --sql'
+    printf '  %s\n' 'minidb -e "USE shop; SELECT * FROM users;"'
 }
 
 table_menu() {
@@ -68,6 +73,10 @@ main() {
     if (($# > 0)); then
         case "$1" in
             --help|-h)
+                if (($# > 1)); then
+                    log_error "Unexpected argument: $2"
+                    return 2
+                fi
                 _print_usage
                 return 0
                 ;;
