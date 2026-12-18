@@ -27,7 +27,7 @@ sql_execute() {
     _sql_count=${#_sql_tokens[@]}
 
     while ((_sql_count > 0)) &&
-          [[ "${_sql_kinds[_sql_count - 1]}" == 'PUNCT' && "${_sql_tokens[_sql_count - 1]}" == ';' ]]; do
+        [[ "${_sql_kinds[_sql_count - 1]}" == 'PUNCT' && "${_sql_tokens[_sql_count - 1]}" == ';' ]]; do
         ((_sql_count -= 1))
     done
     ((_sql_count == 0)) && return 0
@@ -43,15 +43,15 @@ sql_execute() {
             sql_parse_expect_end 1 || return 1
             sql_print_help
             ;;
-        SHOW)         sql_exec_show ;;
-        USE)          sql_exec_use ;;
-        DESCRIBE|DESC) sql_exec_describe ;;
-        CREATE)       sql_exec_create ;;
-        DROP)         sql_exec_drop ;;
-        INSERT)       sql_exec_insert ;;
-        SELECT)       sql_exec_select ;;
-        UPDATE)       sql_exec_update ;;
-        DELETE)       sql_exec_delete ;;
+        SHOW) sql_exec_show ;;
+        USE) sql_exec_use ;;
+        DESCRIBE | DESC) sql_exec_describe ;;
+        CREATE) sql_exec_create ;;
+        DROP) sql_exec_drop ;;
+        INSERT) sql_exec_insert ;;
+        SELECT) sql_exec_select ;;
+        UPDATE) sql_exec_update ;;
+        DELETE) sql_exec_delete ;;
         *)
             log_error "Unsupported SQL command: ${_sql_tokens[0]}"
             return 1

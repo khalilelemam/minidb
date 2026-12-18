@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
+# connect_db_name is defined by src/database.sh.
 
 [[ -n "${_MINIDB_SRC_SQL_CLI_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_SQL_CLI_SH=1

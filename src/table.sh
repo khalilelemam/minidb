@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
+# current_db is defined by src/database.sh.
 
 [[ -n "${_MINIDB_SRC_TABLE_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_TABLE_SH=1
@@ -90,7 +92,7 @@ insert_into_table() {
     # Check uniqueness against persisted rows before appending the new record.
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
         if ! row_split "$stored_row" stored_values ||
-           ! row_validate_stored "$table_name" stored_values column_types column_order; then
+            ! row_validate_stored "$table_name" stored_values column_types column_order; then
             return 1
         fi
 
@@ -116,6 +118,8 @@ select_from_table() {
     local columns_name='' has_where=0
     local where_col='' where_op='' where_val=''
     local primary_key stored_row where_index=-1 where_type='' col_index match_status
+    # empty_cols and display_headers are output arrays filled by schema_resolve_projection.
+    # shellcheck disable=SC2034
     local -a column_order=() empty_cols=() display_headers=() projected_indices=()
     local -a row_cells=() display_rows=()
     local -A column_types=() column_indices=()
@@ -164,7 +168,7 @@ select_from_table() {
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
         if ! row_split "$stored_row" row_cells ||
-           ! row_validate_stored "$table_name" row_cells column_types column_order; then
+            ! row_validate_stored "$table_name" row_cells column_types column_order; then
             return 1
         fi
 
@@ -286,7 +290,7 @@ _delete_rows() {
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
         if ! row_split "$stored_row" row_cells ||
-           ! row_validate_stored "$table_name" row_cells column_types column_order; then
+            ! row_validate_stored "$table_name" row_cells column_types column_order; then
             rm -f -- "$temp_file"
             return 1
         fi
@@ -467,7 +471,7 @@ _update_rows() {
 
     while IFS= read -r stored_row || [[ -n "$stored_row" ]]; do
         if ! row_split "$stored_row" row_cells ||
-           ! row_validate_stored "$table_name" row_cells column_types column_order; then
+            ! row_validate_stored "$table_name" row_cells column_types column_order; then
             rm -f -- "$temp_file"
             return 1
         fi

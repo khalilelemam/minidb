@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034
+# Some variables are passed by name to UI helpers or read by other modules.
 
 [[ -n "${_MINIDB_SRC_DATABASE_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_DATABASE_SH=1
@@ -9,7 +11,7 @@ source "$MINIDB_ROOT/lib/logging.sh"
 source "$MINIDB_ROOT/lib/ui.sh"
 source "$MINIDB_ROOT/lib/validation.sh"
 
-declare -r BASE_PATH="$MINIDB_ROOT/databases"
+declare -r BASE_PATH="${MINIDB_DATA_DIR:-$MINIDB_ROOT/databases}"
 connect_db_name="default"
 # Set when storage silently falls back to default because the active database
 # was dropped. SQL Mode checks this so the fallback is not treated as a target
@@ -77,7 +79,7 @@ drop_database() {
         return 1
     fi
 
-    if ! rm -r -- "$BASE_PATH/$db_name"; then
+    if ! rm -r -- "${BASE_PATH:?}/${db_name:?}"; then
         log_error "Failed to drop database: $db_name"
         return 1
     fi

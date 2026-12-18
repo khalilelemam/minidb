@@ -28,13 +28,13 @@ is_reserved_keyword() {
     local word="${1-}"
 
     case "${word^^}" in
-        SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|DROP)
+        SELECT | FROM | WHERE | INSERT | INTO | VALUES | UPDATE | SET | DELETE | CREATE | DROP)
             return 0
             ;;
-        TABLE|DATABASE|DATABASES|TABLES|SHOW|USE|DESCRIBE|DESC|PRIMARY|KEY)
+        TABLE | DATABASE | DATABASES | TABLES | SHOW | USE | DESCRIBE | DESC | PRIMARY | KEY)
             return 0
             ;;
-        HELP|EXIT|QUIT)
+        HELP | EXIT | QUIT)
             return 0
             ;;
     esac
@@ -73,8 +73,8 @@ _assert_var_declaration() {
 
     validate_var_name "$var_name" "Variable name" || return 2
 
-    if ! declaration=$(declare -p "$var_name" 2>/dev/null) ||
-       [[ "$declaration" != "$expected_prefix"* ]]; then
+    if ! declaration=$(declare -p "$var_name" 2> /dev/null) ||
+        [[ "$declaration" != "$expected_prefix"* ]]; then
         log_error "$error_message"
         return 2
     fi

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154
+# SQL globals come from database.sh and the token arrays declared in sql_execute.
 
 [[ -n "${_MINIDB_SRC_SQL_COMMANDS_SH:-}" ]] && return 0
 readonly _MINIDB_SRC_SQL_COMMANDS_SH=1
@@ -57,7 +59,7 @@ _sql_validate_literal_for_column() {
                 return 1
             fi
             ;;
-        int|decimal)
+        int | decimal)
             if [[ "$_svl_kind" != 'number' ]]; then
                 log_error "Column '$_svl_col' has type $_svl_type; expected an unquoted numeric literal"
                 return 1
@@ -103,7 +105,7 @@ sql_exec_use() {
     # later statements writing to the old database.
     _sql_target_verified=0
     if ! sql_parse_expect_identifier 1 'Database' db_name ||
-       ! sql_parse_expect_end 2; then
+        ! sql_parse_expect_end 2; then
         _sql_invalidate_target
         return 1
     fi

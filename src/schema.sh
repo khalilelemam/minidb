@@ -228,9 +228,9 @@ get_table_schema() {
 
     schema_line=$(awk -v table_name="$table_name" -F '(' \
         '$1 == table_name { print; exit }' "$current_db/.metadata") || {
-        log_error "Failed to read schema for table: $table_name"
-        return 1
-    }
+            log_error "Failed to read schema for table: $table_name"
+            return 1
+        }
 
     if [[ ! "$schema_line" =~ ^([a-zA-Z_][a-zA-Z0-9_]*)\(([^()]*)\)PK\[([a-zA-Z_][a-zA-Z0-9_]*)\]\;$ ]]; then
         log_error "Malformed schema metadata for table: $table_name"
@@ -272,6 +272,8 @@ describe_table() {
     local column_name key_label primary_key
     local -a column_order=() rows=()
     local -A column_types=()
+    # passed by name to print_table
+    # shellcheck disable=SC2034
     local -a headers=("Column" "Type" "Constraint")
 
     get_table_schema "$table_name" column_types column_order primary_key || return 1
@@ -360,7 +362,7 @@ create_table() {
     fi
 
     if ! cat -- "$current_db/.metadata" > "$metadata_tmp" ||
-       ! printf '%s\n' "$metadata_entry" >> "$metadata_tmp"; then
+        ! printf '%s\n' "$metadata_entry" >> "$metadata_tmp"; then
         rm -f -- "$metadata_tmp"
         log_error 'Failed to prepare table metadata'
         return 1
