@@ -106,10 +106,10 @@ Custom install location or pinned version:
 
 ```bash
 # Install somewhere else
-curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | bash -s -- --prefix "$HOME/tools"
+curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | PREFIX="$HOME/tools" bash
 
 # Install a specific tag or branch
-curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | bash -s -- --ref v1.0.0
+curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | MINIDB_REF=v1.0.0 bash
 ```
 
 ### Run from a clone
