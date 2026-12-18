@@ -17,7 +17,7 @@ PREFIX="$TEST_ROOT/prefix"
 bash "$PROJECT_ROOT/install.sh" --prefix "$PREFIX" > /dev/null
 [[ -x "$PREFIX/bin/minidb" ]] || fail 'install.sh did not create an executable launcher'
 [[ -f "$PREFIX/share/minidb/minidb" && -d "$PREFIX/share/minidb/src" &&
-    -d "$PREFIX/share/minidb/lib" ]] ||
+    -d "$PREFIX/share/minidb/lib" && -f "$PREFIX/share/minidb/install.sh" ]] ||
     fail 'install.sh did not copy the application files'
 
 version_out="$("$PREFIX/bin/minidb" --version 2>&1)"
@@ -46,6 +46,7 @@ mkdir -p "$REMOTE_SOURCE"
 cp -- "$PROJECT_ROOT/minidb" "$REMOTE_SOURCE/minidb"
 cp -R -- "$PROJECT_ROOT/lib" "$REMOTE_SOURCE/lib"
 cp -R -- "$PROJECT_ROOT/src" "$REMOTE_SOURCE/src"
+cp -- "$PROJECT_ROOT/install.sh" "$REMOTE_SOURCE/install.sh"
 cp -- "$PROJECT_ROOT/README.md" "$REMOTE_SOURCE/README.md"
 cp -- "$PROJECT_ROOT/LICENSE" "$REMOTE_SOURCE/LICENSE"
 tar -czf "$TEST_ROOT/minidb-test.tar.gz" -C "$REMOTE_SOURCE_PARENT" minidb-test
@@ -83,5 +84,66 @@ fi
     fail 'piped install.sh did not create an executable launcher'
 [[ "$("$REMOTE_PIPE_PREFIX/bin/minidb" --version 2>&1)" == 'minidb 1.0.0' ]] ||
     fail 'piped install.sh installed the wrong version'
+
+# `minidb update` refuses to guess when running from a source checkout.
+checkout_update_out="$(
+    NO_COLOR=1 bash "$PROJECT_ROOT/minidb" update 2>&1 || true
+)"
+[[ "$checkout_update_out" == *'source checkout'* ]] ||
+    fail 'minidb update did not explain source-checkout behavior'
+
+file_url() {
+    if command -v cygpath > /dev/null 2>&1; then
+        printf 'file://%s\n' "$(cygpath -m "$1")"
+    else
+        printf 'file://%s\n' "$1"
+    fi
+}
+
+# `minidb update` reports when the latest release matches the installed version.
+printf '{"tag_name": "v1.0.0"}\n' > "$TEST_ROOT/release-current.json"
+current_release_url="$(file_url "$TEST_ROOT/release-current.json")"
+up_to_date_out="$(
+    NO_COLOR=1 MINIDB_LATEST_RELEASE_URL="$current_release_url" \
+        "$PREFIX/bin/minidb" update 2>&1
+)"
+[[ "$up_to_date_out" == *'already up to date'* ]] ||
+    fail 'minidb update did not detect an up-to-date installation'
+
+# `minidb update` downloads and installs a newer release while keeping data.
+UPDATE_SOURCE_PARENT="$TEST_ROOT/update-source"
+UPDATE_SOURCE="$UPDATE_SOURCE_PARENT/minidb-1.0.1"
+mkdir -p "$UPDATE_SOURCE"
+sed 's/^readonly MINIDB_VERSION="1\.0\.0"$/readonly MINIDB_VERSION="1.0.1"/' \
+    "$PROJECT_ROOT/minidb" > "$UPDATE_SOURCE/minidb"
+[[ "$(awk -F'"' '/^readonly MINIDB_VERSION=/{print $2; exit}' "$UPDATE_SOURCE/minidb")" == '1.0.1' ]] ||
+    fail 'test setup failed to bump the archive version'
+cp -R -- "$PROJECT_ROOT/lib" "$UPDATE_SOURCE/lib"
+cp -R -- "$PROJECT_ROOT/src" "$UPDATE_SOURCE/src"
+cp -- "$PROJECT_ROOT/install.sh" "$UPDATE_SOURCE/install.sh"
+cp -- "$PROJECT_ROOT/README.md" "$UPDATE_SOURCE/README.md"
+cp -- "$PROJECT_ROOT/LICENSE" "$UPDATE_SOURCE/LICENSE"
+tar -czf "$TEST_ROOT/minidb-1.0.1.tar.gz" -C "$UPDATE_SOURCE_PARENT" minidb-1.0.1
+
+printf '{"tag_name": "v1.0.1"}\n' > "$TEST_ROOT/release-newer.json"
+newer_release_url="$(file_url "$TEST_ROOT/release-newer.json")"
+newer_archive_url="$(file_url "$TEST_ROOT/minidb-1.0.1.tar.gz")"
+mkdir -p "$PREFIX/share/minidb/databases"
+printf 'keep me\n' > "$PREFIX/share/minidb/databases/sentinel"
+
+update_out="$(
+    NO_COLOR=1 MINIDB_LATEST_RELEASE_URL="$newer_release_url" \
+        MINIDB_ARCHIVE_URL="$newer_archive_url" \
+        "$PREFIX/bin/minidb" update 2>&1
+)"
+[[ "$("$PREFIX/bin/minidb" --version 2>&1)" == 'minidb 1.0.1' ]] ||
+    fail 'minidb update did not install the newer version'
+[[ "$update_out" == *'v1.0.0'*'v1.0.1'* ]] ||
+    fail 'minidb update did not report the version change'
+[[ -f "$PREFIX/share/minidb/databases/sentinel" &&
+    -d "$TEST_ROOT/xdg/minidb/databases/demo" ]] ||
+    fail 'minidb update removed existing data'
+[[ -f "$PREFIX/share/minidb/install.sh" ]] ||
+    fail 'minidb update did not keep the installer helper'
 
 printf 'Install tests passed.\n'
