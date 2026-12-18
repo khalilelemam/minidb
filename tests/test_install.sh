@@ -39,4 +39,49 @@ custom_out="$(
 [[ "$custom_out" == *'custom'* && -d "$TEST_ROOT/custom-data/custom" ]] ||
     fail 'installed CLI did not respect MINIDB_DATA_DIR'
 
+# Remote install path (curl | bash) using a local archive instead of the network.
+REMOTE_SOURCE_PARENT="$TEST_ROOT/remote-source"
+REMOTE_SOURCE="$REMOTE_SOURCE_PARENT/minidb-test"
+mkdir -p "$REMOTE_SOURCE"
+cp -- "$PROJECT_ROOT/minidb" "$REMOTE_SOURCE/minidb"
+cp -R -- "$PROJECT_ROOT/lib" "$REMOTE_SOURCE/lib"
+cp -R -- "$PROJECT_ROOT/src" "$REMOTE_SOURCE/src"
+cp -- "$PROJECT_ROOT/README.md" "$REMOTE_SOURCE/README.md"
+cp -- "$PROJECT_ROOT/LICENSE" "$REMOTE_SOURCE/LICENSE"
+tar -czf "$TEST_ROOT/minidb-test.tar.gz" -C "$REMOTE_SOURCE_PARENT" minidb-test
+
+REMOTE_INSTALLER_DIR="$TEST_ROOT/remote-installer"
+REMOTE_PREFIX="$TEST_ROOT/remote-prefix"
+mkdir -p "$REMOTE_INSTALLER_DIR"
+cp -- "$PROJECT_ROOT/install.sh" "$REMOTE_INSTALLER_DIR/install.sh"
+if command -v cygpath > /dev/null 2>&1; then
+    archive_url="file://$(cygpath -m "$TEST_ROOT/minidb-test.tar.gz")"
+else
+    archive_url="file://$TEST_ROOT/minidb-test.tar.gz"
+fi
+
+if ! MINIDB_ARCHIVE_URL="$archive_url" NO_COLOR=1 \
+    bash "$REMOTE_INSTALLER_DIR/install.sh" --prefix "$REMOTE_PREFIX" \
+    > "$TEST_ROOT/remote-install.log" 2>&1; then
+    cat "$TEST_ROOT/remote-install.log" >&2
+    fail 'remote install.sh failed'
+fi
+[[ -x "$REMOTE_PREFIX/bin/minidb" ]] ||
+    fail 'remote install.sh did not create an executable launcher'
+[[ "$("$REMOTE_PREFIX/bin/minidb" --version 2>&1)" == 'minidb 1.0.0' ]] ||
+    fail 'remote install.sh installed the wrong version'
+
+# Simulate `curl ... | bash -s -- ...` where the script arrives on stdin.
+REMOTE_PIPE_PREFIX="$TEST_ROOT/remote-pipe-prefix"
+if ! MINIDB_ARCHIVE_URL="$archive_url" NO_COLOR=1 \
+    bash -s -- --prefix "$REMOTE_PIPE_PREFIX" < "$PROJECT_ROOT/install.sh" \
+    > "$TEST_ROOT/remote-pipe-install.log" 2>&1; then
+    cat "$TEST_ROOT/remote-pipe-install.log" >&2
+    fail 'piped install.sh failed'
+fi
+[[ -x "$REMOTE_PIPE_PREFIX/bin/minidb" ]] ||
+    fail 'piped install.sh did not create an executable launcher'
+[[ "$("$REMOTE_PIPE_PREFIX/bin/minidb" --version 2>&1)" == 'minidb 1.0.0' ]] ||
+    fail 'piped install.sh installed the wrong version'
+
 printf 'Install tests passed.\n'
