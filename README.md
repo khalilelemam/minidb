@@ -1,7 +1,15 @@
-# MiniDB
+<p align="center">
+  <img src="assets/banner.svg" alt="MiniDB banner" width="100%">
+</p>
 
-[![CI](https://github.com/khalilelemam/minidb/actions/workflows/ci.yml/badge.svg)](https://github.com/khalilelemam/minidb/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/khalilelemam/minidb/actions/workflows/ci.yml"><img src="https://github.com/khalilelemam/minidb/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/khalilelemam/minidb?color=blue" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/bash-4.3%2B-4EAA25?logo=gnubash&amp;logoColor=white" alt="Bash 4.3+">
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WSL-38bdf8" alt="Platform: Linux, macOS, WSL">
+  <img src="https://img.shields.io/badge/version-1.0.0-8b5cf6" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs welcome">
+</p>
 
 MiniDB is a lightweight, file-backed database management system written in pure Bash.
 It gives you two ways to work with data stored on your machine:
@@ -24,6 +32,34 @@ directories and tables are plain files, so everything works out of the box with 
 - Interactive line editing and command history in SQL Mode when running in a terminal.
 - Safe value escaping shared by prompts and table output.
 - Color output that automatically respects `NO_COLOR`.
+- One-command installer with a colorful setup summary.
+
+## How it works
+
+Two frontends share one file-backed storage engine. The menu and SQL Mode both go
+through the same database, schema, table, filtering, and row-encoding logic, which
+reads and writes plain files under your data directory.
+
+```mermaid
+flowchart LR
+    User([You]) --> CLI["minidb CLI"]
+
+    CLI --> Menu["Interactive Menu"]
+    CLI --> SQL["SQL Mode<br/>REPL and -e scripts"]
+
+    SQL --> Parser["SQL Lexer and Parser"]
+    Parser --> Commands["SQL Command Handlers"]
+    Menu --> Core["Database and Table Engine"]
+    Commands --> Core
+
+    Core --> Schema["Schema and Type Validation"]
+    Core --> Where["WHERE Filters"]
+    Core --> Codec["Row Codec"]
+
+    Schema --> Storage[("databases/<br/>metadata + table files")]
+    Where --> Storage
+    Codec --> Storage
+```
 
 ## Requirements
 
@@ -31,7 +67,41 @@ Bash 4.3 or newer on Linux, macOS, or Windows (WSL or Git Bash).
 
 ## Installation
 
-### Install the `minidb` command
+### One-command install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | bash
+```
+
+or with `wget`:
+
+```bash
+wget -qO- https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | bash
+```
+
+The installer downloads the latest GitHub release (or `main` if no release exists yet),
+copies MiniDB to `~/.local/share/minidb`, creates the `~/.local/bin/minidb` launcher,
+and stores databases in `${XDG_DATA_HOME:-$HOME/.local/share}/minidb/databases`.
+
+If `~/.local/bin` is not already on your `PATH`, add it:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Custom install location or pinned version:
+
+```bash
+# Install somewhere else
+curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | bash -s -- --prefix "$HOME/tools"
+
+# Install a specific tag or branch
+curl -fsSL https://raw.githubusercontent.com/khalilelemam/minidb/main/install.sh | bash -s -- --ref v1.0.0
+```
+
+### Run from a clone
+
+For development, or if you prefer not to use the installer:
 
 ```bash
 git clone https://github.com/khalilelemam/minidb.git
@@ -39,32 +109,9 @@ cd minidb
 ./install.sh
 ```
 
-The installer places the application in `~/.local/share/minidb`, creates the
-launcher `~/.local/bin/minidb`, and stores databases in
-`${XDG_DATA_HOME:-$HOME/.local/share}/minidb/databases`. If `~/.local/bin` is not
-already on your `PATH`, add it:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-To install somewhere else, pass a prefix:
-
-```bash
-./install.sh --prefix "$HOME/tools"
-# launcher: $HOME/tools/bin/minidb
-```
-
-### Run from the checkout
-
-You can also run MiniDB directly without installing:
-
-```bash
-./minidb
-```
-
-In this mode, databases are stored in `databases/` inside the checkout.
-Override the location with `MINIDB_DATA_DIR`, which also works for installed copies.
+You can also run `./minidb` directly from the checkout without installing. In that
+mode, databases are stored in `databases/` inside the checkout. Override the location
+with `MINIDB_DATA_DIR`, which also works for installed copies.
 
 ## Quick start
 
@@ -85,16 +132,7 @@ and update or delete rows. Destructive bulk actions ask for confirmation.
 minidb --sql
 ```
 
-```text
-minidb [default]> CREATE DATABASE shop;
-minidb [default]> USE shop;
-minidb [shop]> CREATE TABLE products (id int PRIMARY KEY, name string, price decimal, in_stock boolean);
-minidb [shop]> INSERT INTO products VALUES (1, 'Notebook', 4.50, true);
-minidb [shop]> INSERT INTO products VALUES (2, 'Pen', 1.25, true);
-minidb [shop]> SELECT name, price FROM products WHERE price <= 5.00;
-minidb [shop]> UPDATE products SET price = 4.00 WHERE id = 1;
-minidb [shop]> DELETE FROM products WHERE in_stock <> true;
-```
+![MiniDB SQL Mode session](assets/sql-demo.svg)
 
 Use `HELP;` (or `\?`) inside the REPL for the built-in command reference. `EXIT;`,
 `QUIT;`, or `\q` leaves SQL Mode.
@@ -160,7 +198,7 @@ Keywords are case-insensitive and statements end with `;`.
 | Variable | Purpose |
 | --- | --- |
 | `MINIDB_DATA_DIR` | Override where databases are stored. |
-| `NO_COLOR=1` | Disable ANSI colors in output. |
+| `NO_COLOR=1` | Disable ANSI colors in MiniDB and the installer. |
 | `MINIDB_LOG_LEVEL=debug` | Enable debug logging. |
 
 ## Development
@@ -184,3 +222,13 @@ Format shell files with `shfmt -w minidb install.sh lib/*.sh src/*.sh tests/*.sh
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+<div align="center">
+
+Made with ❤️ and ☕ by [Khalil Elemam](https://github.com/khalilelemam)
+
+Built as a project for the **ITI Bash Scripting** course.
+
+</div>
