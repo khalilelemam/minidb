@@ -49,18 +49,91 @@ _update_extract_tag_name() {
         sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
 }
 
+_update_compare_prerelease_identifiers() {
+    local candidate="$1"
+    local current="$2"
+    local -a candidate_ids=() current_ids=()
+    local max_ids i candidate_id current_id candidate_num current_num
+
+    IFS=. read -r -a candidate_ids <<< "$candidate"
+    IFS=. read -r -a current_ids <<< "$current"
+
+    max_ids=${#candidate_ids[@]}
+    if ((${#current_ids[@]} > max_ids)); then
+        max_ids=${#current_ids[@]}
+    fi
+
+    for ((i = 0; i < max_ids; i++)); do
+        if ((i >= ${#candidate_ids[@]})); then
+            # A shorter prerelease has lower precedence when all earlier parts match.
+            return 1
+        fi
+        if ((i >= ${#current_ids[@]})); then
+            return 0
+        fi
+
+        candidate_id="${candidate_ids[i]}"
+        current_id="${current_ids[i]}"
+
+        if [[ "$candidate_id" =~ ^[0-9]+$ && "$current_id" =~ ^[0-9]+$ ]]; then
+            candidate_num=$((10#$candidate_id))
+            current_num=$((10#$current_id))
+            if ((candidate_num > current_num)); then
+                return 0
+            fi
+            if ((candidate_num < current_num)); then
+                return 1
+            fi
+        elif [[ "$candidate_id" =~ ^[0-9]+$ ]]; then
+            # Numeric identifiers always have lower precedence than alphanumeric ones.
+            return 1
+        elif [[ "$current_id" =~ ^[0-9]+$ ]]; then
+            return 0
+        else
+            if [[ "$candidate_id" > "$current_id" ]]; then
+                return 0
+            fi
+            if [[ "$candidate_id" < "$current_id" ]]; then
+                return 1
+            fi
+        fi
+    done
+
+    return 1
+}
+
 _update_version_is_newer() {
     local candidate="${1#[vV]}"
     local current="${2#[vV]}"
-    local -a candidate_parts=() current_parts=()
-    local i candidate_part current_part candidate_num current_num
+    local -a candidate_core=() current_core=()
+    local candidate_pre='' current_pre=''
+    local max_parts i candidate_part current_part candidate_num current_num
+    local LC_ALL=C
 
-    IFS=. read -r -a candidate_parts <<< "$candidate"
-    IFS=. read -r -a current_parts <<< "$current"
+    # Build metadata does not affect precedence.
+    candidate="${candidate%%+*}"
+    current="${current%%+*}"
 
-    for i in 0 1 2; do
-        candidate_part="${candidate_parts[i]:-0}"
-        current_part="${current_parts[i]:-0}"
+    if [[ "$candidate" == *-* ]]; then
+        candidate_pre="${candidate#*-}"
+        candidate="${candidate%%-*}"
+    fi
+    if [[ "$current" == *-* ]]; then
+        current_pre="${current#*-}"
+        current="${current%%-*}"
+    fi
+
+    IFS=. read -r -a candidate_core <<< "$candidate"
+    IFS=. read -r -a current_core <<< "$current"
+
+    max_parts=${#candidate_core[@]}
+    if ((${#current_core[@]} > max_parts)); then
+        max_parts=${#current_core[@]}
+    fi
+
+    for ((i = 0; i < max_parts; i++)); do
+        candidate_part="${candidate_core[i]:-0}"
+        current_part="${current_core[i]:-0}"
         candidate_part="${candidate_part%%[!0-9]*}"
         current_part="${current_part%%[!0-9]*}"
         candidate_part="${candidate_part:-0}"
@@ -76,7 +149,18 @@ _update_version_is_newer() {
         fi
     done
 
-    return 1
+    if [[ -z "$candidate_pre" && -z "$current_pre" ]]; then
+        return 1
+    fi
+    if [[ -z "$candidate_pre" ]]; then
+        # Stable releases take precedence over prereleases with the same core.
+        return 0
+    fi
+    if [[ -z "$current_pre" ]]; then
+        return 1
+    fi
+
+    _update_compare_prerelease_identifiers "$candidate_pre" "$current_pre"
 }
 
 update_minidb() {

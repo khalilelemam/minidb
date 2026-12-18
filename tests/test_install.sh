@@ -92,6 +92,39 @@ checkout_update_out="$(
 [[ "$checkout_update_out" == *'source checkout'* ]] ||
     fail 'minidb update did not explain source-checkout behavior'
 
+# Version precedence checks, including prerelease identifiers.
+(
+    unset MINIDB_ROOT
+    source "$PROJECT_ROOT/src/update.sh"
+    _update_version_is_newer '1.0.1' '1.0.1-rc.1' ||
+        fail 'version comparison did not rank stable above prerelease'
+    if _update_version_is_newer '1.0.1-rc.1' '1.0.1'; then
+        fail 'version comparison treated a prerelease as newer than stable'
+    fi
+    _update_version_is_newer '1.0.1-rc.2' '1.0.1-rc.1' ||
+        fail 'version comparison did not compare prerelease numbers'
+    _update_version_is_newer '1.0.1-rc.10' '1.0.1-rc.2' ||
+        fail 'version comparison compared prerelease numbers lexically'
+    _update_version_is_newer '1.0.1-beta' '1.0.1-alpha' ||
+        fail 'version comparison did not compare prerelease names'
+    _update_version_is_newer '1.0.1-alpha.1' '1.0.1-alpha' ||
+        fail 'version comparison did not rank a longer prerelease higher'
+    if _update_version_is_newer '1.0.1-alpha' '1.0.1-alpha.1'; then
+        fail 'version comparison treated a shorter prerelease as newer'
+    fi
+    if _update_version_is_newer '1.0.1-beta' '1.0.1-rc.1'; then
+        fail 'version comparison misordered prerelease names'
+    fi
+    _update_version_is_newer '1.0.2' '1.0.1' ||
+        fail 'version comparison did not rank a newer patch'
+    if _update_version_is_newer '1.0.0' '1.0.1' ||
+        _update_version_is_newer '1.0.1' '1.0.1' ||
+        _update_version_is_newer 'v1.0.0' '1.0.0' ||
+        _update_version_is_newer '1.0.1+build.5' '1.0.1'; then
+        fail 'version comparison ranked equal or older versions as newer'
+    fi
+)
+
 file_url() {
     if command -v cygpath > /dev/null 2>&1; then
         printf 'file://%s\n' "$(cygpath -m "$1")"
